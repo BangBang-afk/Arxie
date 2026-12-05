@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Arxie server. Standard library only.
+
+    python server.py                 # http://127.0.0.1:8765
+    RC_OFFLINE=1 python server.py    # demo data, no network needed
+
+Importing this module is cheap: http.server and the search stack are loaded by make_server()/main()
+and by the first request that needs them, not at import time.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import urllib.parse
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT)
+
+
+def load_dotenv(path: str) -> None:
+    """Minimal .env reader (KEY=VALUE per line). Real environment variables win."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
+    except OSError:
+        pass
+
+
+load_dotenv(os.path.join(ROOT, ".env"))
+
+CATS_OK = re.compile(r"^[A-Za-z.\-, ]{0,80}$")
+_handler = None
+
+
+def _handler_class():
+    """Build the request handler once, on first use. Keeps `import server` light."""
+    global _handler
+    if _handler is not None:
+        return _handler
+    from http.server import BaseHTTPRequestHandler
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "Arxie/0.1"
+
+        def log_message(self, fmt, *args):  # quiet, one line per request
+            if os.environ.get("RC_VERBOSE") == "1":
+                sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+        # -- helpers
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, obj):
+            self._send(code, json.dumps(obj).encode(), "application/json")
+
+        # -- routes
+        def do_GET(self):  # noqa: N802
+            from rc import embed, llm
+
+            url = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(url.query)
+            if url.path == "/":
+                try:
+                    with open(os.path.join(ROOT, "static", "index.html"), "rb") as f:
+                        self._send(200, f.read(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+                except OSError:
+                    self._send(
+                        404,
+                        b"static/index.html is not written yet. See PLAN.md, Phase 1. The API works: /api/search?q=...",
+                        "text/plain; charset=utf-8",
+                    )
+            elif url.path == "/healthz":
+                self._json(200, {"ok": True})
+            elif url.path == "/api/config":
+                self._json(
+                    200,
+                    {
+                        "llm": llm.enabled(),
+                        "agent": llm.enabled(),
+                        "embeddings": embed.enabled(),
+                        "offline": os.environ.get("RC_OFFLINE") == "1",
+                    },
+                )
+            elif url.path == "/api/search":
+                self._search(qs)
+            else:
+                self._json(404, {"error": "not found"})
+
+        def _search(self, qs):
+            from rc import agent, arxiv, llm, pipeline
+
+            q = " ".join((qs.get("q", [""])[0]).split())
+            cats = qs.get("cats", [""])[0]
+            try:
+                n = min(50, max(5, int(qs.get("n", ["15"])[0])))
+            except ValueError:
+                n = 15
+            mode = qs.get("mode", ["auto"])[0]  # auto | agent | quick
+            use_agent = llm.enabled() and mode in ("auto", "agent")
+            if not (2 <= len(q) <= 200) or not CATS_OK.match(cats):
+                return self._json(400, {"error": "Enter a topic between 2 and 200 characters."})
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+
+            def emit(event: str, data) -> bool:
+                try:
+                    self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+                    self.wfile.flush()
+                    return True
+                except (BrokenPipeError, ConnectionResetError):
+                    return False  # client went away; stop working
+
+            try:
+                stream = agent.run(q, n, cats) if use_agent else pipeline.run(q, n, cats)
+                for event, data in stream:
+                    if not emit(event, data):
+                        return
+            except arxiv.ArxivError as e:
+                emit("error", {"msg": str(e)})
+            except Exception as e:  # noqa: BLE001
+                sys.stderr.write(f"search failed: {e!r}\n")
+                emit("error", {"msg": "Something went wrong while searching. Check the server log."})
+
+    _handler = Handler
+    return Handler
+
+
+def make_server(host: str, port: int):
+    """Create the threaded HTTP server. Loads http.server and the app stack here, not at import."""
+    from http.server import ThreadingHTTPServer
+
+    srv = ThreadingHTTPServer((host, port), _handler_class())
+    srv.daemon_threads = True
+    return srv
+
+
+def main():
+    import argparse
+
+    from rc import embed, llm
+
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--host", default=os.environ.get("RC_HOST", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("RC_PORT", "8765")))
+    a = ap.parse_args()
+    srv = make_server(a.host, a.port)
+    mode = "OFFLINE demo data" if os.environ.get("RC_OFFLINE") == "1" else "live arXiv"
+    print(
+        f"Arxie on http://{a.host}:{a.port}  ({mode}; "
+        f"LLM {'on' if llm.enabled() else 'off'}, embeddings {'on' if embed.enabled() else 'off'})"
+    )
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nbye")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arxie"
+version = "0.1.0"
+description = "Arxie: a local AI research agent with arXiv search, ranking, clustering, summaries and a reading map. Standard library only."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["arxiv", "research", "rag", "llm", "agent", "local-first"]
+classifiers = [
+  "Environment :: Web Environment",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.scripts]
+arxie = "server:main"
+
+[tool.setuptools]
+py-modules = ["server"]
+
+[tool.setuptools.packages.find]
+include = ["rc*"]

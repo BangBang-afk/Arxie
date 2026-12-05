@@ -1,0 +1,12 @@
+.git
+.gitignore
+.opencode
+__pycache__
+**/__pycache__
+*.pyc
+.cache
+.env
+docs
+*.png
+tests
+PLAN.md

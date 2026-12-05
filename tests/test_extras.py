@@ -1,0 +1,234 @@
+"""Offline tests for Phase 6: full-page reading, the citation graph, the CLI and the MCP server.
+
+No network: the fulltext and scholar transports are stubbed, quick mode uses the demo fixture.
+Run with: python -m unittest discover -s tests -v
+"""
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import rc.__main__ as cli  # noqa: E402
+import rc.mcp as mcp  # noqa: E402
+from rc import agent, arxiv, fulltext, scholar  # noqa: E402
+
+ENV_KEYS = ("RC_OFFLINE", "RC_CACHE", "RC_S2_URL", "RC_S2_KEY")
+
+HTML = """<!doctype html><html><body>
+<nav>Skip me</nav>
+<h1>A title</h1>
+<section><h2>1 Introduction</h2><p>This is the introduction paragraph and it is long enough to keep.</p></section>
+<section><h2>2 Related Work</h2><p>Prior methods are limited in several ways.</p></section>
+<section><h2>3 Method</h2><p>We propose a new framework for the problem.</p></section>
+<section><h2>4 Results</h2><p>It improves exact match by 8.2% on Natural Questions.</p></section>
+<script>var x = 1;</script>
+</body></html>"""
+
+S2 = {"data": [
+    {"citingPaper": {
+        "paperId": "abc", "title": "A citing paper", "year": 2024, "venue": "NeurIPS",
+        "authors": [{"name": "A. One"}], "externalIds": {"ArXiv": "2401.00009"}, "citationCount": 7}},
+    {"citingPaper": {
+        "paperId": "def", "title": "Another paper", "year": 2023, "venue": "",
+        "authors": [{"name": "B. Two"}], "externalIds": {}, "citationCount": 2}},
+]}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in ENV_KEYS}
+        for k in ENV_KEYS:
+            os.environ.pop(k, None)
+        self.tmp = tempfile.mkdtemp(prefix="rc_extras_")
+        os.environ["RC_CACHE"] = os.path.join(self.tmp, "cache.sqlite")
+        os.environ["RC_OFFLINE"] = "1"
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        for k, v in self._saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+class FullTextTest(Base):
+    def test_extract_keeps_introduction_and_results_only(self):
+        doc = fulltext.extract(HTML, "2401.12345")
+        self.assertIn("introduction paragraph", doc["intro"])
+        self.assertIn("8.2%", doc["results"])
+        self.assertNotIn("Skip me", doc["intro"])
+        self.assertNotIn("var x", doc["results"])
+        self.assertIn("introduction", doc["sections"])
+        self.assertEqual(doc["source"], "arxiv-html")
+
+    def test_html_without_headings_uses_first_paragraphs(self):
+        doc = fulltext.extract("<p>" + "A plain paragraph without headings. " * 4 + "</p>")
+        self.assertTrue(doc["intro"])
+        self.assertEqual(doc["results"], "")
+
+    def test_get_fetches_once_then_reads_cache(self):
+        os.environ.pop("RC_OFFLINE", None)
+        calls = {"n": 0}
+
+        def fake(url):
+            calls["n"] += 1
+            return HTML
+
+        with mock.patch.object(fulltext, "_fetch", side_effect=fake):
+            first = fulltext.get("2401.12345")
+            second = fulltext.get("2401.12345")
+        self.assertEqual(calls["n"], 1)
+        self.assertEqual(first, second)
+        self.assertIn("introduction paragraph", first["intro"])
+
+    def test_offline_and_invalid_ids_are_clear_errors(self):
+        os.environ["RC_OFFLINE"] = "1"
+        with self.assertRaises(fulltext.FullTextError):
+            fulltext.get("2401.12345")
+        with self.assertRaises(fulltext.FullTextError):
+            fulltext.get("<script>")
+
+    def test_transport_failure_is_a_fulltext_error(self):
+        os.environ.pop("RC_OFFLINE", None)
+        with mock.patch.object(fulltext, "_fetch", side_effect=arxiv.ArxivError("no network")):
+            with self.assertRaises(fulltext.FullTextError):
+                fulltext.get("2401.12345")
+
+
+class ScholarTest(Base):
+    def test_citations_are_mapped_and_most_cited_first(self):
+        with mock.patch.object(scholar, "_get_json", return_value=S2):
+            rows = scholar.graph("2401.12345", "citations", 10)
+        self.assertEqual([r["id"] for r in rows], ["2401.00009", ""])
+        self.assertEqual(rows[0]["citations"], 7)
+        self.assertTrue(rows[0]["url"].startswith("https://arxiv.org/abs/"))
+        self.assertIn("semanticscholar.org", rows[1]["url"])
+
+    def test_second_lookup_is_cached(self):
+        with mock.patch.object(scholar, "_get_json", return_value=S2) as get:
+            scholar.graph("2401.12345", "references", 10)
+            scholar.graph("2401.12345", "references", 10)
+        self.assertEqual(get.call_count, 1)
+
+    def test_bad_ids_and_kinds_are_clear_errors(self):
+        with self.assertRaises(scholar.ScholarError):
+            scholar.graph("not an id", "citations", 10)
+        with self.assertRaises(scholar.ScholarError):
+            scholar.graph("2401.12345", "coauthors", 10)
+        with mock.patch.object(scholar, "_get_json", side_effect=scholar.ScholarError("down")):
+            with self.assertRaises(scholar.ScholarError):
+                scholar.graph("2401.12346", "citations", 10)
+
+
+class McpTest(Base):
+    def state(self):
+        return agent.State("", 15, "")
+
+    def test_initialize_list_and_call(self):
+        st = self.state()
+        init = mcp.handle(st, {"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+        self.assertEqual(init["result"]["serverInfo"]["name"], "arxie")
+        names = [t["name"] for t in mcp.handle(st, {"id": 2, "method": "tools/list"})["result"]["tools"]]
+        self.assertIn("search_arxiv", names)
+        self.assertIn("read_full_text", names)
+        call = mcp.handle(st, {"id": 3, "method": "tools/call",
+                               "params": {"name": "search_arxiv", "arguments": {"query": "rag"}}})
+        result = call["result"]
+        self.assertFalse(result["isError"])
+        data = json.loads(result["content"][0]["text"])
+        self.assertEqual(data["added"], 13)  # the offline fixture has 13 papers
+
+    def test_tool_error_is_a_result_not_a_crash(self):
+        st = self.state()
+        bad = mcp.handle(st, {"id": 4, "method": "tools/call",
+                              "params": {"name": "read_full_text", "arguments": {"ids": ["2401.00001"]}}})
+        self.assertTrue(bad["result"]["isError"])
+        self.assertIn("rank_and_map", bad["result"]["content"][0]["text"])
+
+    def test_unknown_method_and_notifications(self):
+        st = self.state()
+        self.assertEqual(mcp.handle(st, {"id": 5, "method": "nope"})["error"]["code"], -32601)
+        self.assertIsNone(mcp.handle(st, {"method": "notifications/initialized"}))
+
+
+class CliTest(Base):
+    def test_markdown_brief_offline(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cli.main(["retrieval-augmented generation", "-n", "10", "--offline"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("# Research brief: retrieval-augmented generation", out)
+        self.assertIn("10 papers", out)
+        self.assertIn("## Papers", out)
+        self.assertIn("## Themes", out)
+
+    def test_too_short_topic_is_a_usage_error(self):
+        with self.assertRaises(SystemExit):
+            with redirect_stdout(io.StringIO()):
+                cli.main(["x"])
+
+
+class PaperDict(Base):
+    def paper(self, pid="2401.00001"):
+        return {"id": pid, "title": "T", "abstract": "It improves accuracy by 8.2% on Natural Questions."}
+
+    def state(self):
+        st = agent.State("retrieval augmented generation", 15, "")
+        pid = "2401.00001"
+        st.papers = {pid: self.paper(pid)}
+        st.payload = {"papers": [{"id": pid, "title": "T", "summary": {"problem": "p"}}]}
+        return st, pid
+
+
+class ToolBudgetTest(PaperDict):
+    def test_full_text_budget(self):
+        st, pid = self.state()
+        doc = {"intro": "i", "results": "r", "sections": []}
+        with mock.patch.object(fulltext, "get", return_value=doc):
+            for _ in range(agent.MAX_FULLTEXT):
+                agent._tool(st, "read_full_text", {"ids": [pid]})
+            with self.assertRaises(ValueError):
+                agent._tool(st, "read_full_text", {"ids": [pid]})
+
+    def test_graph_budget(self):
+        st, pid = self.state()
+        with mock.patch.object(scholar, "graph", return_value=[]):
+            for _ in range(agent.MAX_GRAPH):
+                agent._tool(st, "get_citations", {"id": pid})
+            with self.assertRaises(ValueError):
+                agent._tool(st, "get_citations", {"id": pid})
+
+    def test_compare_and_benchmarks_from_summaries(self):
+        st, pid = self.state()
+        pid2 = "2401.00002"
+        st.papers[pid2] = self.paper(pid2)
+        st.payload["papers"].append({"id": pid2, "title": "T2", "summary": {"problem": "p2"}})
+        st.summaries = {
+            pid: {"problem": "p", "method": "m", "results": "r",
+                  "benchmarks": ["Natural Questions"], "highlights": ["8.2%"]},
+            pid2: {"problem": "p2", "method": "m2", "results": "r2",
+                   "benchmarks": ["Natural Questions"], "highlights": ["9.1%"]},
+        }
+        out, _ = agent._tool(st, "compare_papers", {"ids": [pid, pid2]})
+        self.assertEqual(len(out["comparison"]), 2)
+        self.assertEqual(out["comparison"][0]["method"], "m")
+        with self.assertRaises(ValueError):
+            agent._tool(st, "compare_papers", {"ids": [pid]})
+        with self.assertRaises(ValueError):
+            agent._tool(st, "compare_papers", {"ids": [pid, pid]})  # duplicates collapse to one id
+        out, _ = agent._tool(st, "find_benchmarks", {"ids": [pid, pid2]})
+        self.assertEqual(out["shared"], [{"dataset": "Natural Questions", "papers": [pid, pid2]}])
+        self.assertEqual(len(out["by_paper"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

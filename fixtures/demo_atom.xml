@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <title>Demo feed (synthetic papers)</title>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00001v1</id>
+    <published>2023-03-02T00:00:00Z</published>
+    <title>[Demo] Contrastive Dense Retrieval for Open-Domain Question Answering</title>
+    <summary>Sparse keyword retrieval struggles when questions and passages share little vocabulary. We propose a contrastive dense retriever that learns passage embeddings from hard negatives mined during training. On Natural Questions and TriviaQA the retriever improves top-20 accuracy by 9.4% over BM25. The released index and code make dense retrieval practical for retrieval-augmented generation systems.</summary>
+    <author><name>A. Example</name></author>
+    <author><name>B. Sample</name></author>
+    <link href="http://arxiv.org/abs/9999.00001v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00001v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00002v1</id>
+    <published>2023-08-19T00:00:00Z</published>
+    <title>[Demo] Late-Interaction Embeddings for Efficient Passage Search</title>
+    <summary>Single-vector dense retrievers lose fine-grained token matches, while cross-encoders are too slow for large corpora. We introduce a late-interaction embedding scheme that keeps token-level vectors but compresses the index by 6x. Experiments on MS MARCO and BEIR show retrieval quality within 1.2% of full late interaction at a fraction of the latency. This enables low-cost passage search for retrieval-augmented generation pipelines.</summary>
+    <author><name>C. Placeholder</name></author>
+    <link href="http://arxiv.org/abs/9999.00002v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00002v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00003v1</id>
+    <published>2024-01-11T00:00:00Z</published>
+    <title>[Demo] Distilling Cross-Encoders into Compact Dense Retrievers</title>
+    <summary>Dense retrievers are fast but trail cross-encoder rerankers in accuracy. We present a distillation framework that transfers cross-encoder relevance scores into a compact dense retriever. Our student outperforms prior dense baselines on BEIR by 4.1 points while using three times fewer parameters. The distilled retriever is practical to deploy on commodity hardware.</summary>
+    <author><name>D. Stand-in</name></author>
+    <author><name>E. Mock</name></author>
+    <link href="http://arxiv.org/abs/9999.00003v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00003v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00004v1</id>
+    <published>2023-10-17T00:00:00Z</published>
+    <title>[Demo] Self-Reflective Retrieval-Augmented Generation with Critic Tokens</title>
+    <summary>Retrieval-augmented generation often retrieves irrelevant passages, and the model cannot tell when to trust them. We propose a self-reflective framework in which the language model emits critic tokens that decide when to retrieve and whether each passage supports its answer. On PopQA-style open-domain tasks and HotpotQA the approach improves factuality by 11.7% over standard retrieval-augmented generation. Critic tokens make generation more controllable and auditable.</summary>
+    <author><name>F. Fictional</name></author>
+    <link href="http://arxiv.org/abs/9999.00004v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00004v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00005v1</id>
+    <published>2024-01-29T00:00:00Z</published>
+    <title>[Demo] Corrective Retrieval: Detecting and Repairing Bad Context in RAG</title>
+    <summary>Retrieval-augmented generation fails silently when the retrieved context is wrong. We introduce a lightweight evaluator that scores retrieved documents and triggers corrective actions such as web search or decomposition when confidence is low. Experiments on HotpotQA and PubHealth show gains of 7.5% accuracy over uncorrected retrieval. The evaluator can be plugged into existing pipelines without retraining the generator.</summary>
+    <author><name>G. Invented</name></author>
+    <author><name>H. Sample</name></author>
+    <link href="http://arxiv.org/abs/9999.00005v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00005v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00006v1</id>
+    <published>2024-03-05T00:00:00Z</published>
+    <title>[Demo] Iterative Query Refinement for Multi-Hop Retrieval-Augmented Generation</title>
+    <summary>Multi-hop questions need evidence from several documents, but a single retrieval step rarely finds all of it. We propose an iterative loop where the model critiques its partial answer and refines the next retrieval query. On HotpotQA and MuSiQue the method improves exact match by 8.2% and reduces redundant retrievals by 30%. This opens a route towards agents that plan their own evidence gathering.</summary>
+    <author><name>I. Example</name></author>
+    <link href="http://arxiv.org/abs/9999.00006v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00006v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00007v1</id>
+    <published>2024-04-22T00:00:00Z</published>
+    <title>[Demo] Knowledge Graph Retrieval-Augmented Generation for Multi-Hop Questions</title>
+    <summary>Chunk-based retrieval ignores the relations between entities, which hurts multi-hop reasoning. We build a knowledge graph from the corpus and retrieve subgraphs that connect the entities in a question. The graph-based retrieval-augmented generation system outperforms chunk retrieval by 12.3% on 2WikiMultiHopQA and MuSiQue. Entity graphs also make the supporting evidence easier to inspect.</summary>
+    <author><name>J. Placeholder</name></author>
+    <author><name>K. Mock</name></author>
+    <link href="http://arxiv.org/abs/9999.00007v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00007v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00008v1</id>
+    <published>2024-01-31T00:00:00Z</published>
+    <title>[Demo] Hierarchical Document Trees for Long-Context Retrieval-Augmented Generation</title>
+    <summary>Flat chunking loses document structure and struggles with questions that span whole books or reports. We propose recursively summarising chunks into a hierarchical tree and retrieving at several levels of abstraction. On NarrativeQA and QuALITY the tree-based retrieval improves accuracy by 20% over flat chunk retrieval. The released code lets practitioners index long documents cheaply.</summary>
+    <author><name>L. Stand-in</name></author>
+    <link href="http://arxiv.org/abs/9999.00008v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00008v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00009v1</id>
+    <published>2024-04-24T00:00:00Z</published>
+    <title>[Demo] Community Summaries over Entity Graphs for Global Question Answering</title>
+    <summary>Standard retrieval-augmented generation cannot answer global questions that need a view of the whole corpus. We construct an entity graph, detect communities and precompute community summaries that are combined at query time. Evaluations show the graph approach wins 68% of head-to-head comparisons for comprehensiveness against vector retrieval. This enables sensemaking over large private document collections.</summary>
+    <author><name>M. Fictional</name></author>
+    <author><name>N. Invented</name></author>
+    <link href="http://arxiv.org/abs/9999.00009v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00009v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00010v1</id>
+    <published>2024-02-14T00:00:00Z</published>
+    <title>[Demo] A Benchmark for Evaluating Faithfulness in Retrieval-Augmented Generation</title>
+    <summary>Evaluation of retrieval-augmented generation mostly measures answer accuracy and ignores whether answers are grounded in the retrieved evidence. We introduce a benchmark with human-labelled faithfulness judgments across five domains and a metric that correlates 0.81 with annotators. Experiments show that strong retrievers still produce unfaithful answers in 23% of cases. The benchmark is available to support future evaluation work.</summary>
+    <author><name>O. Example</name></author>
+    <author><name>P. Sample</name></author>
+    <link href="http://arxiv.org/abs/9999.00010v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00010v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00011v1</id>
+    <published>2023-11-08T00:00:00Z</published>
+    <title>[Demo] Measuring Context Utilization in Retrieval-Augmented Language Models</title>
+    <summary>It is unclear how much of the retrieved context a language model actually uses. We propose an attribution-based evaluation that measures utilisation of each passage and test twelve models. Results show that models ignore evidence placed in the middle of long contexts, with accuracy dropping by 15%. Our findings suggest better retrieval ordering can improve long-context retrieval-augmented generation.</summary>
+    <author><name>Q. Placeholder</name></author>
+    <link href="http://arxiv.org/abs/9999.00011v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00011v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00012v1</id>
+    <published>2023-06-12T00:00:00Z</published>
+    <title>[Demo] Protein Structure Prediction with Equivariant Transformers</title>
+    <summary>Accurate prediction of protein structure from sequence remains a central challenge in biology. We propose an equivariant transformer that predicts residue coordinates directly. Experiments on CASP14 show a 3.2% improvement in median accuracy over a strong baseline. The model enables faster structural screening.</summary>
+    <author><name>R. Mock</name></author>
+    <link href="http://arxiv.org/abs/9999.00012v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00012v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/9999.00013v1</id>
+    <published>2023-09-30T00:00:00Z</published>
+    <title>[Demo] Real-Time Semantic Segmentation for Autonomous Driving</title>
+    <summary>Autonomous vehicles need dense scene understanding at low latency, but accurate segmentation networks are slow. We propose a lightweight segmentation architecture with a shallow context branch. On Cityscapes the network reaches 78.4% mIoU at 120 frames per second. The method is practical for embedded deployment.</summary>
+    <author><name>S. Stand-in</name></author>
+    <author><name>T. Fictional</name></author>
+    <link href="http://arxiv.org/abs/9999.00013v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/9999.00013v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+</feed>
