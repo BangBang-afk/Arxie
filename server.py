@@ -79,7 +79,7 @@ def _handler_class():
                 except OSError:
                     self._send(
                         404,
-                        b"static/index.html is not written yet. See PLAN.md, Phase 1. The API works: /api/search?q=...",
+                        b"static/index.html is missing. The API still works: /api/search?q=...",
                         "text/plain; charset=utf-8",
                     )
             elif url.path == "/healthz":

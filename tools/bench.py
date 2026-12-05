@@ -1,6 +1,6 @@
 """Performance gate: cold start, offline search latency, page weight.
 
-Targets from PLAN.md section 2: offline search end-to-end < 50 ms (p95), page < 60 KB,
+Targets: offline search end-to-end < 50 ms (p95), page < 60 KB,
 cold start < 200 ms. Offline mode, no network, no LLM.
 
 Run: python tools/bench.py [--runs 200]

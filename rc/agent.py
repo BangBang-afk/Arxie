@@ -11,7 +11,7 @@ Tools (all thin wrappers over the existing modules):
     summarize_papers   -> llm.summarize_batch     structured summaries for chosen ids (parallel batches)
     submit_report      -> ends the run
 
-Events yielded (SSE): step, papers, summaries, synthesis, warning, done   (see PLAN.md section 3)
+Events yielded (SSE): step, papers, summaries, synthesis, warning, done   (documented in README.md)
 Requires a model with tool/function calling. Safety rails: step budget, search budget, truncated tool output,
 tool errors are fed back to the model so it can recover, and a deterministic fallback so the UI is never blank.
 """
