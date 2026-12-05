@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -438,6 +439,57 @@ class CacheResilienceTest(Base):
         os.makedirs(os.environ["RC_CACHE"])  # a directory where sqlite wants its file
         self.assertIsNone(cache.get("missing"))
         cache.put("k", {"a": 1})  # must not raise
+
+
+class CachePruneTest(Base):
+    """Puts drop expired rows and old overflow, so the cache file stays small."""
+
+    def count(self) -> int:
+        c = cache._conn()
+        try:
+            return c.execute("SELECT COUNT(*) FROM kv").fetchone()[0]
+        finally:
+            c.close()
+
+    def test_expired_rows_are_dropped_on_put(self):
+        cache.put("old", {"a": 1})
+        c = cache._conn()
+        try:
+            with c:
+                c.execute("UPDATE kv SET ts = ?", (time.time() - cache.MAX_AGE - 60,))
+        finally:
+            c.close()
+        cache.put("new", {"b": 2})
+        self.assertIsNone(cache.get("old"))
+        self.assertEqual(cache.get("new"), {"b": 2})
+        self.assertEqual(self.count(), 1)
+
+    def test_row_cap_keeps_the_newest(self):
+        with mock.patch.object(cache, "MAX_ROWS", 3):
+            for i in range(5):
+                cache.put(f"k{i}", i)
+            self.assertEqual(self.count(), 3)
+            self.assertIsNone(cache.get("k0"))
+            self.assertEqual(cache.get("k4"), 4)
+
+
+class SseWriteTest(Base):
+    """A client that hangs up mid-stream ends the search, it never raises (Windows 10053)."""
+
+    def test_dropped_client_is_reported_not_raised(self):
+        import server  # noqa: E402 - imported here, like ServerE2ETest
+
+        wfile = mock.Mock()
+        wfile.write.side_effect = ConnectionAbortedError(10053, "connection aborted")
+        self.assertFalse(server._write_sse(wfile, "step", {"n": 1}))
+
+    def test_frame_is_written_and_flushed(self):
+        import server  # noqa: E402
+
+        wfile = mock.Mock()
+        self.assertTrue(server._write_sse(wfile, "step", {"n": 1}))
+        self.assertEqual(wfile.write.call_args[0][0], b'event: step\ndata: {"n": 1}\n\n')
+        wfile.flush.assert_called_once()
 
 
 class FlakyHandler(BaseHTTPRequestHandler):

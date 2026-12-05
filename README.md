@@ -34,7 +34,8 @@ No `pip install` is required. Every dependency is in the Python standard library
 ## What you get
 
 - **Live arXiv search** with an AND query first and an OR fallback when results are too few.
-  Requests are serialised and spaced **≥ 3 s** apart, with a descriptive User-Agent and a 24 h SQLite cache.
+  Requests are serialised and spaced **≥ 3 s** apart, with a descriptive User-Agent and a 24 h SQLite cache
+  that drops entries older than 14 days and keeps at most 2000 rows.
 - **Hybrid ranking** — BM25 + TF-IDF cosine + phrase bonus; title weighted double; optional embeddings.
 - **Relevance floor** — zero-score papers are dropped when enough real matches exist. If they are needed
   to fill the requested count, they are shown with a `weak match` badge instead of silently padding.
@@ -149,7 +150,7 @@ Measured on 2026-12-05 (Windows, Python 3.12):
 | Page weight | **49.4 KB** (limit 60 KB) |
 | Demo clustering purity | **0.846** with all 13 papers, **0.800** at n=10 (target ≥ 0.8) |
 | Live smoke: 5 topics × 10 papers | 30 candidates each, request gaps **3.00 s**, cached repeat **0.8–1.9 ms** |
-| Tests | **63 passed** in ~5.2 s |
+| Tests | **68 passed** in ~5.5 s |
 
 ## Architecture
 

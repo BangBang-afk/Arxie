@@ -38,6 +38,18 @@ CATS_OK = re.compile(r"^[A-Za-z.\-, ]{0,80}$")
 _handler = None
 
 
+def _write_sse(wfile, event: str, data) -> bool:
+    """Write one SSE frame. Returns False when the client has gone away."""
+    try:
+        wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+        wfile.flush()
+        return True
+    except OSError:
+        # A dropped client shows up as BrokenPipeError or ConnectionResetError, and on
+        # Windows also as ConnectionAbortedError (WinError 10053): none may abort a search.
+        return False
+
+
 def _handler_class():
     """Build the request handler once, on first use. Keeps `import server` light."""
     global _handler
@@ -120,12 +132,7 @@ def _handler_class():
             self.end_headers()
 
             def emit(event: str, data) -> bool:
-                try:
-                    self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-                    self.wfile.flush()
-                    return True
-                except (BrokenPipeError, ConnectionResetError):
-                    return False  # client went away; stop working
+                return _write_sse(self.wfile, event, data)  # False: client went away, stop working
 
             try:
                 stream = agent.run(q, n, cats) if use_agent else pipeline.run(q, n, cats)
