@@ -48,7 +48,7 @@ Work in steps, calling tools:
    submit, re-read your report against the summaries and drop any claim or number you cannot support.
 
 Rules: you only know what the tools return, and only abstracts, never full text. Never invent papers, numbers or
-claims. Cite papers by id. If a tool returns an error, adapt (different query, fewer ids). Be efficient: stop as
+claims. For fast-moving topics, pass since_months to search_arxiv (e.g. 12) to prefer recent work. Cite papers by id. If a tool returns an error, adapt (different query, fewer ids). Be efficient: stop as
 soon as you can write a good report. You have at most {steps} tool-using steps."""
 
 TOOLS = [
@@ -63,6 +63,10 @@ TOOLS = [
                     "query": {"type": "string", "description": "Keywords or a short phrase, 2-8 words."},
                     "max_results": {"type": "integer", "description": "5-40, default 20"},
                     "categories": {"type": "string", "description": "Optional, e.g. 'cs.LG,cs.CL'"},
+                    "since_months": {
+                        "type": "integer",
+                        "description": "Optional recency window in months, 1-120 (e.g. 12 = last year).",
+                    },
                 },
                 "required": ["query"],
             },
@@ -200,8 +204,9 @@ TOOLS = [
 
 
 class State:
-    def __init__(self, topic: str, n: int, cats: str):
+    def __init__(self, topic: str, n: int, cats: str, since: int = 0):
         self.topic, self.n, self.cats = topic, n, cats
+        self.since = max(0, min(120, int(since or 0)))
         self.papers: dict[str, dict] = {}
         self.source = "arxiv"
         self.searches = 0
@@ -225,7 +230,10 @@ def _tool(st: State, name: str, a: dict) -> tuple[dict, list[tuple[str, dict]]]:
         if len(q) < 2:
             raise ValueError("query is required")
         k = min(40, max(5, int(a.get("max_results") or 20)))
-        found, st.source = arxiv.search(q, k, str(a.get("categories") or ""))
+        raw_since = a.get("since_months")
+        if isinstance(raw_since, (int, float)) and not isinstance(raw_since, bool) and raw_since > 0:
+            st.since = min(120, int(raw_since))
+        found, st.source = arxiv.search(q, k, str(a.get("categories") or ""), False, st.since)
         st.searches += 1
         if not st.topic:
             st.topic = q  # MCP and other stateless callers set the topic with the first search
@@ -239,7 +247,7 @@ def _tool(st: State, name: str, a: dict) -> tuple[dict, list[tuple[str, dict]]]:
                 {"id": p["id"], "title": p["title"], "year": p["published"][:4], "snippet": clip(p["abstract"], 140)}
                 for p in new[:12]
             ],
-        }, []
+        }, [("progress", {"msg": f"search {st.searches}/{MAX_SEARCHES} · {len(st.papers)} candidates"})]
 
     if name == "read_abstracts":
         ids = [i for i in a.get("ids", []) if isinstance(i, str)][:5]
@@ -495,10 +503,10 @@ def _tool_calls_from_content(text: str) -> list[dict]:
     return out
 
 
-def run(q: str, n: int = 15, cats: str = ""):
+def run(q: str, n: int = 15, cats: str = "", since: int = 0):
     t0 = time.time()
     max_steps = max(3, int(os.environ.get("RC_AGENT_STEPS", "8")))
-    st = State(q, n, cats)
+    st = State(q, n, cats, since)
     msgs = [{"role": "system", "content": SYSTEM.format(steps=max_steps)}, {"role": "user", "content": f"Topic: {q}\nKeep the top {n} papers."}]
     nudges = 0
     failed: Exception | None = None
@@ -566,7 +574,7 @@ def run(q: str, n: int = 15, cats: str = ""):
             payload, _ = pipeline.analyze(q, list(st.papers.values()), n, st.source)
             yield "papers", payload
         else:
-            yield from pipeline.run(q, n, cats)
+            yield from pipeline.run(q, n, cats, since_months=since)
             return
     yield "done", {"took_ms": int((time.time() - t0) * 1000), "steps": st.searches}
 

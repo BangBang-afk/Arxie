@@ -1,11 +1,12 @@
-"""python -m rc "topic" -n 15 --cats cs.LG --offline --md
+"""python -m rc "topic" -n 15 --cats cs.LG --since 12 --offline --md
 
-Runs quick mode in the terminal and prints a Markdown brief (no LLM needed). Agent mode lives in the
-web app; this is for scripts, notes and MCP-less environments.
+Runs the same pipeline as the web app in the terminal: quick mode by default (no LLM needed),
+--mode agent when a tool-calling model is configured, --json for machine-readable output.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -62,6 +63,21 @@ def render(q: str, events: list[tuple[str, dict]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def as_json(q: str, events: list[tuple[str, dict]]) -> str:
+    """Full result as JSON: payload, synthesis, warnings and timing."""
+    payload = next((d for e, d in events if e == "papers"), None) or {
+        "query": q, "papers": [], "clusters": [],
+    }
+    out = dict(payload)
+    synth = next((d for e, d in events if e == "synthesis"), None)
+    if synth is not None:
+        out["synthesis"] = synth
+    done = next((d for e, d in events if e == "done"), {})
+    out["took_ms"] = done.get("took_ms", payload.get("took_ms", 0))
+    out["warnings"] = [d.get("msg") for e, d in events if e == "warning" and d.get("msg")]
+    return json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):  # briefs contain · and ⚠; Windows pipes are often cp1252
         try:
@@ -74,19 +90,32 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("topic", help="the topic, 2-200 characters")
     ap.add_argument("-n", type=int, default=15, help="papers to keep, 5-50 (default 15)")
     ap.add_argument("--cats", default="", help="optional arXiv categories, e.g. cs.LG,cs.CL")
+    ap.add_argument("--since", type=int, default=0,
+                    help="only papers from the last N months, 0-120 (default 0 = any time)")
+    ap.add_argument("--mode", choices=("auto", "agent", "quick"), default="auto",
+                    help="auto = agent when a model is configured (default)")
     ap.add_argument("--offline", action="store_true", help="use the synthetic [Demo] papers")
-    ap.add_argument("--md", action="store_true", help="print Markdown (the only format)")
+    ap.add_argument("--md", action="store_true", help="print Markdown (the default)")
+    ap.add_argument("--json", action="store_true", help="print the full result as JSON instead")
     args = ap.parse_args(argv)
     q = " ".join(args.topic.split())
     if not 2 <= len(q) <= 200:
         ap.error("topic must be 2-200 characters")
     if args.offline:
         os.environ["RC_OFFLINE"] = "1"
-    from . import arxiv, pipeline  # imported after --offline so the flag takes effect
+    if not 0 <= args.since <= 120:
+        ap.error("--since must be 0-120 months")
+    from . import agent, arxiv, llm, pipeline  # imported after --offline so the flag takes effect
 
+    use_agent = args.mode == "agent" or (args.mode == "auto" and llm.enabled())
+    if args.mode == "agent" and not llm.enabled():
+        sys.stderr.write("error: agent mode needs RC_LLM_URL and RC_LLM_MODEL; use --mode quick\n")
+        return 1
     events: list[tuple[str, dict]] = []
     try:
-        for event, data in pipeline.run(q, min(50, max(5, args.n)), args.cats):
+        stream = agent.run(q, min(50, max(5, args.n)), args.cats, args.since) if use_agent \
+            else pipeline.run(q, min(50, max(5, args.n)), args.cats, since_months=args.since)
+        for event, data in stream:
             if event == "warning":
                 sys.stderr.write(f"warning: {data.get('msg')}\n")
             elif event == "error":
@@ -97,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     except arxiv.ArxivError as e:
         sys.stderr.write(f"error: {e}\n")
         return 1
+    if args.json:
+        sys.stdout.write(as_json(q, events))
+        return 0
     text = render(q, events)
     if not text:
         sys.stderr.write("error: the search returned nothing\n")

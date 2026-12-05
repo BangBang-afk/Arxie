@@ -50,6 +50,24 @@ def _write_sse(wfile, event: str, data) -> bool:
         return False
 
 
+def _write_comment(wfile, text: str = "ping") -> bool:
+    """Write an SSE comment frame: browsers ignore it, proxies keep the stream open."""
+    try:
+        wfile.write(f": {text}\n\n".encode())
+        wfile.flush()
+        return True
+    except OSError:
+        return False  # client went away (see _write_sse)
+
+
+def _ping_seconds() -> float:
+    """How long the stream may stay silent before a keepalive comment (RC_SSE_PING)."""
+    try:
+        return max(0.05, float(os.environ.get("RC_SSE_PING", "10")))
+    except ValueError:
+        return 10.0
+
+
 def _handler_class():
     """Build the request handler once, on first use. Keeps `import server` light."""
     global _handler
@@ -106,10 +124,37 @@ def _handler_class():
                         "offline": os.environ.get("RC_OFFLINE") == "1",
                     },
                 )
+            elif url.path == "/api/status":
+                from rc import __version__, cache
+
+                self._json(
+                    200,
+                    {
+                        "ok": True,
+                        "version": __version__,
+                        "cache": cache.stats(),
+                        "llm": llm.enabled(),
+                        "embeddings": embed.enabled(),
+                        "offline": os.environ.get("RC_OFFLINE") == "1",
+                        "sse_ping_s": _ping_seconds(),
+                    },
+                )
+            elif url.path == "/api/cache":
+                from rc import cache
+
+                self._json(200, cache.stats())
             elif url.path == "/api/search":
                 self._search(qs)
             else:
                 self._json(404, {"error": "not found"})
+
+        def do_POST(self):  # noqa: N802
+            url = urllib.parse.urlparse(self.path)
+            if url.path == "/api/cache/clear":
+                from rc import cache
+
+                return self._json(200, {"cleared": cache.clear()})
+            self._json(404, {"error": "not found"})
 
         def _search(self, qs):
             from rc import agent, arxiv, llm, pipeline
@@ -124,6 +169,10 @@ def _handler_class():
             use_agent = llm.enabled() and mode in ("auto", "agent")
             if not (2 <= len(q) <= 200) or not CATS_OK.match(cats):
                 return self._json(400, {"error": "Enter a topic between 2 and 200 characters."})
+            try:
+                since = min(120, max(0, int(qs.get("since", ["0"])[0] or 0)))
+            except ValueError:
+                return self._json(400, {"error": "since must be a whole number of months, 0-120."})
 
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -134,16 +183,42 @@ def _handler_class():
             def emit(event: str, data) -> bool:
                 return _write_sse(self.wfile, event, data)  # False: client went away, stop working
 
-            try:
-                stream = agent.run(q, n, cats) if use_agent else pipeline.run(q, n, cats)
-                for event, data in stream:
-                    if not emit(event, data):
-                        return
-            except arxiv.ArxivError as e:
-                emit("error", {"msg": str(e)})
-            except Exception as e:  # noqa: BLE001
-                sys.stderr.write(f"search failed: {e!r}\n")
-                emit("error", {"msg": "Something went wrong while searching. Check the server log."})
+            # Produce in a worker thread and write from this one, so the connection can be
+            # kept alive with a comment while arXiv's 3 s gap and slow model turns run.
+            import queue
+            import threading
+
+            items: queue.Queue = queue.Queue()
+            end = object()
+
+            def produce():
+                try:
+                    stream = (agent.run(q, n, cats, since) if use_agent
+                              else pipeline.run(q, n, cats, since_months=since))
+                    for ev in stream:
+                        items.put(ev)
+                except arxiv.ArxivError as e:
+                    items.put(("error", {"msg": str(e)}))
+                except Exception as e:  # noqa: BLE001
+                    sys.stderr.write(f"search failed: {e!r}\n")
+                    items.put(("error", {"msg": "Something went wrong while searching. Check the server log."}))
+                finally:
+                    items.put(end)
+
+            threading.Thread(target=produce, daemon=True).start()
+            ping = _ping_seconds()
+            while True:
+                try:
+                    item = items.get(timeout=ping)
+                except queue.Empty:
+                    if not _write_comment(self.wfile):
+                        return  # client went away
+                    continue
+                if item is end:
+                    return
+                event, data = item
+                if not emit(event, data):
+                    return
 
     _handler = Handler
     return Handler

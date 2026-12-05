@@ -104,5 +104,5 @@ def graph(paper_id: str, kind: str = "citations", limit: int = 10) -> list[dict]
             "url": f"https://arxiv.org/abs/{aid}" if aid else f"https://www.semanticscholar.org/paper/{sid}",
         })
     out.sort(key=lambda x: (-x["citations"], x["title"]))
-    cache.put(key, out)
+    cache.put(key, out, CACHE_TTL)
     return out

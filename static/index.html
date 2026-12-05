@@ -339,6 +339,15 @@
       <summary>Filters</summary>
       <label for="cats">arXiv categories <span class="hint">optional, e.g. cs.LG, cs.CL</span></label>
       <input class="field" id="cats" name="cats" type="text" placeholder="cs.LG, cs.CL" autocomplete="off" maxlength="80">
+      <label for="since">Recency <span class="hint">optional</span></label>
+      <select class="field" id="since" name="since">
+        <option value="0" selected>Any time</option>
+        <option value="3">Last 3 months</option>
+        <option value="6">Last 6 months</option>
+        <option value="12">Last 12 months</option>
+        <option value="24">Last 2 years</option>
+        <option value="60">Last 5 years</option>
+      </select>
     </details>
   </form>
 </header>
@@ -385,6 +394,7 @@
       <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
     </div>
 
+    <p id="progress" class="hint-line" aria-live="polite" hidden></p>
     <p id="llmHint" class="hint-line" hidden>Set <code>RC_LLM_URL</code> to get consensus &amp; tensions.</p>
     <p id="empty" class="empty" hidden><b>No papers.</b> Try a different topic or clear the category filter.</p>
 
@@ -397,8 +407,9 @@
         <h2>Reading map</h2>
         <span class="muted small" id="mapHint">themes × relevance</span>
       </div>
-      <canvas id="map" role="img" aria-label="Clustered map of the papers. The paper list below carries the same information; use the legend to filter themes."></canvas>
+      <canvas id="map" role="img" tabindex="0" aria-label="Clustered map of the papers. The paper list below carries the same information. Use the arrow keys to step through papers and Enter to open one."></canvas>
       <div id="legend" class="legend" aria-label="Theme filter"></div>
+      <p id="mapA11y" class="sr" aria-live="polite"></p>
       <p class="muted small" style="margin:10px 0 0">Colour = theme · size = relevance · hover to inspect · click to jump to a card.</p>
     </section>
 
@@ -410,6 +421,7 @@
       <div class="lib-actions">
         <button class="btn small" type="button" id="mdBtn">Export Markdown</button>
         <button class="btn small" type="button" id="bibBtn">Export BibTeX</button>
+        <button class="btn small" type="button" id="jsonBtn">Export JSON</button>
       </div>
       <p class="muted small" style="margin:10px 0 0">Star papers with ☆. Exports use starred papers if you have any, otherwise all results.</p>
     </section>
@@ -477,7 +489,7 @@
     es: null, papers: [], byId: new Map(), clusters: [], hidden: new Set(),
     summary: new Map(), star: new Set(), trace: new Map(), cfg: { llm: false },
     agent: false, source: '', ranker: '', llm: false, query: '', took: 0, done: false,
-    hit: [], hover: -1, raf: 0
+    hit: [], hover: -1, sel: -1, report: null, raf: 0
   };
 
   try {
@@ -497,7 +509,8 @@
     closeStream();
     S.papers = []; S.byId = new Map(); S.clusters = []; S.hidden.clear();
     S.summary.clear(); S.trace.clear(); S.hit = []; S.hover = -1;
-    S.agent = false; S.done = false; S.took = 0;
+    S.agent = false; S.done = false; S.took = 0; S.report = null; S.sel = -1;
+    $('#progress').hidden = true;
     $('#results').replaceChildren();
     $('#legend').replaceChildren();
     $('#traceList').replaceChildren();
@@ -528,18 +541,26 @@
     $('#warnMsg').textContent = msg;
     $('#warn').hidden = false;
   }
+  function showProgress(msg) {
+    var p = $('#progress');
+    p.textContent = msg;
+    p.hidden = false;
+  }
+
   function finish() {
     closeStream();
     S.done = true;
     $('#skeleton').hidden = true;
+    $('#progress').hidden = true;
     if (S.trace.size) $('#trace').open = false;
     if (S.took) $('#stTime').textContent = fmtSeconds(S.took);
   }
 
-  function startSearch(q, n, cats) {
+  function startSearch(q, n, cats, since) {
     q = t(q).replace(/\s+/g, ' ').trim();
     n = String(n || '15');
     cats = t(cats).trim();
+    since = String(since || '0');
     if (q.length < 2 || q.length > 200) {
       showAlert('Enter a topic between 2 and 200 characters.');
       $('#q').focus();
@@ -547,13 +568,12 @@
     }
     var params = new URLSearchParams({ q: q, n: n });
     if (cats) params.set('cats', cats);
+    if (since !== '0') params.set('since', since);
     try { history.replaceState(null, '', '?' + params.toString()); } catch (e) { /* file:// */ }
 
     resetView();
     S.query = q;
-    var url = '/api/search?' + new URLSearchParams({
-      q: q, n: n, mode: 'auto'
-    }).toString() + (cats ? '&cats=' + encodeURIComponent(cats) : '');
+    var url = '/api/search?' + params.toString() + '&mode=auto';
 
     var es = new EventSource(url);
     S.es = es;
@@ -562,6 +582,10 @@
     es.addEventListener('summaries', function (ev) { onSummaries(JSON.parse(ev.data)); });
     es.addEventListener('synthesis', function (ev) { onReport(JSON.parse(ev.data)); });
     es.addEventListener('step', function (ev) { onStep(JSON.parse(ev.data)); });
+    es.addEventListener('progress', function (ev) {
+      var d = JSON.parse(ev.data);
+      if (d && d.msg) showProgress(d.msg);
+    });
     es.addEventListener('warning', function (ev) {
       var d = JSON.parse(ev.data); showWarning(d.msg || 'Something was degraded for this search.');
     });
@@ -596,6 +620,7 @@
     S.hidden.clear();
 
     $('#skeleton').hidden = true;
+    $('#progress').hidden = true;
     renderStatus();
     renderLegend();
     renderPapers();
@@ -622,6 +647,7 @@
 
   function onReport(r) {
     if (!r || typeof r !== 'object') return;
+    S.report = r;
     var box = $('#report');
     box.hidden = false;
     box.replaceChildren();
@@ -1022,6 +1048,14 @@
       ctx.strokeStyle = bg;
       ctx.stroke();
     });
+    if (S.sel >= 0 && S.papers[S.sel] && S.hit[S.sel]) {
+      var sn = S.hit[S.sel];
+      ctx.beginPath();
+      ctx.arc(sn.x, sn.y, sn.r + 1, 0, Math.PI * 2);
+      ctx.strokeStyle = colorFor(S.papers[S.sel].cluster);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
     // theme labels on top of the nodes: pick the candidate spot around the centroid that clears the most nodes
     ctx.textAlign = 'center';
@@ -1131,7 +1165,46 @@
       if (s.benchmarks && s.benchmarks.length) out.push('- **Benchmarks:** ' + s.benchmarks.join(', '));
       out.push('');
     });
+    if (S.report) {
+      out.push('## The brief', '');
+      if (S.report.overview) out.push(S.report.overview, '');
+      [['Consensus', 'consensus'], ['Tensions', 'tensions'], ['Gaps', 'gaps']].forEach(function (f) {
+        var items = S.report[f[1]];
+        if (!items || !items.length) return;
+        out.push('### ' + f[0], '');
+        items.forEach(function (x) { out.push('- ' + x); });
+        out.push('');
+      });
+      if (S.report.reading_order && S.report.reading_order.length) {
+        out.push('### Reading order', '');
+        S.report.reading_order.forEach(function (id, i) {
+          var p = S.byId.get(id);
+          out.push((i + 1) + '. ' + (p ? p.title : id));
+        });
+        out.push('');
+      }
+      if (S.report.unverified_numbers && S.report.unverified_numbers.length) {
+        out.push('> ⚠ Not in the abstracts: ' + S.report.unverified_numbers.join(', '), '');
+      }
+    }
     return out.join('\n');
+  }
+  function reportJson() {
+    return {
+      query: S.query || '',
+      source: S.source || '',
+      ranker: S.ranker || '',
+      llm: !!S.llm,
+      agent: !!S.agent,
+      took_ms: S.took || 0,
+      papers: S.papers.map(function (p) {
+        var s = S.summary.get(p.id) || p.summary || null;
+        return Object.assign({}, p, { summary: s });
+      }),
+      clusters: S.clusters,
+      synthesis: S.report || null,
+      exported_at: new Date().toISOString()
+    };
   }
   function bibtex() {
     return chosen().map(bibEntry).join('\n\n') + '\n';
@@ -1165,7 +1238,7 @@
   // ---------- wiring ----------
   $('#searchForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    startSearch($('#q').value, $('#n').value, $('#cats').value);
+    startSearch($('#q').value, $('#n').value, $('#cats').value, $('#since').value);
   });
   $('#alertClose').addEventListener('click', function () { $('#alert').hidden = true; });
   $('#warnClose').addEventListener('click', function () { $('#warn').hidden = true; });
@@ -1176,6 +1249,11 @@
   $('#bibBtn').addEventListener('click', function () {
     if (!S.papers.length) return;
     download('arxie-' + slug(S.query) + '.bib', bibtex(), 'application/x-bibtex;charset=utf-8');
+  });
+  $('#jsonBtn').addEventListener('click', function () {
+    if (!S.papers.length) return;
+    download('arxie-' + slug(S.query) + '.json', JSON.stringify(reportJson(), null, 2) + '\n',
+      'application/json;charset=utf-8');
   });
 
   var canvas = $('#map');
@@ -1189,7 +1267,28 @@
   canvas.addEventListener('mouseleave', function () { S.hover = -1; hideTip(); });
   canvas.addEventListener('click', function (ev) {
     var i = nearestNode(ev);
-    if (i >= 0) focusCard(S.papers[i].id);
+    if (i >= 0) { S.sel = i; focusCard(S.papers[i].id); }
+  });
+  canvas.addEventListener('keydown', function (ev) {
+    if (!S.papers.length) return;
+    var n = S.papers.length;
+    var i = S.sel;
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') i = (i + 1 + n) % n;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') i = (i - 1 + n) % n;
+    else if (ev.key === 'Enter' && i >= 0) {
+      ev.preventDefault();
+      focusCard(S.papers[i].id);
+      return;
+    } else if (ev.key === 'Escape') {
+      S.sel = -1; $('#mapA11y').textContent = ''; requestMapDraw();
+      return;
+    } else {
+      return;
+    }
+    ev.preventDefault();
+    S.sel = i;
+    requestMapDraw();
+    $('#mapA11y').textContent = 'Selected paper ' + (i + 1) + ' of ' + n + ': ' + S.papers[i].title;
   });
 
   if (window.ResizeObserver) new ResizeObserver(requestMapDraw).observe(canvas);
@@ -1221,8 +1320,10 @@
     $('#q').value = q0;
     if (['10', '15', '25', '40'].indexOf(n0) >= 0) $('#n').value = n0;
     $('#cats').value = qp.get('cats') || '';
-    if ($('#cats').value) $('#searchForm details').open = true;
-    startSearch(q0, n0, $('#cats').value);
+    var since0 = qp.get('since') || '0';
+    if (['0', '3', '6', '12', '24', '60'].indexOf(since0) >= 0) $('#since').value = since0;
+    if ($('#cats').value || since0 !== '0') $('#searchForm details').open = true;
+    startSearch(q0, n0, $('#cats').value, $('#since').value);
   }
 })();
 </script>

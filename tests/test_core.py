@@ -392,6 +392,51 @@ class ServerE2ETest(Base):
         self.assertEqual(events[0][0], "error")
         self.assertIn("arXiv is unreachable", events[0][1]["msg"])
 
+    def test_status_reports_version_and_cache(self):
+        st = json.load(self.get("/api/status"))
+        self.assertTrue(st["ok"])
+        self.assertIn("version", st)
+        self.assertEqual(set(st["cache"]), {"rows", "bytes"})
+        self.assertFalse(st["llm"])
+
+    def test_cache_endpoints_report_stats_and_clear(self):
+        cache.put("x", {"y": 1}, 3600)
+        self.assertGreaterEqual(json.load(self.get("/api/cache"))["rows"], 1)
+        req = urllib.request.Request(self.base + "/api/cache/clear", method="POST")
+        with urllib.request.urlopen(req, timeout=15) as r:
+            self.assertGreaterEqual(json.load(r)["cleared"], 1)
+        self.assertEqual(json.load(self.get("/api/cache"))["rows"], 0)
+
+    def test_since_is_validated_and_passed_through(self):
+        got = {}
+
+        def fake(q, n, cats, offline=False, since_months=0):
+            got["since_months"] = since_months
+            yield "papers", {"query": q, "papers": [], "clusters": [], "source": "demo", "took_ms": 1}
+            yield "done", {"took_ms": 1}
+
+        with mock.patch.object(pipeline, "run", side_effect=fake):
+            with self.get("/api/search?q=diffusion+models&n=10&since=12") as r:
+                parse_sse(r.read())
+        self.assertEqual(got["since_months"], 12)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/api/search?q=diffusion+models&since=abc")
+        self.assertEqual(ctx.exception.code, 400)
+
+    def test_stream_is_kept_alive_while_the_pipeline_is_slow(self):
+        def slow(q, n, cats, offline=False, since_months=0):
+            yield "papers", {"query": q, "papers": [], "clusters": [], "source": "demo", "took_ms": 0}
+            time.sleep(0.4)
+            yield "done", {"took_ms": 400}
+
+        os.environ["RC_SSE_PING"] = "0.05"
+        self.addCleanup(os.environ.pop, "RC_SSE_PING", None)
+        with mock.patch.object(pipeline, "run", side_effect=slow):
+            with self.get("/api/search?q=diffusion+models&n=10") as r:
+                raw = r.read()
+        self.assertIn(b": ping", raw)
+        self.assertEqual([e for e, _ in parse_sse(raw)], ["papers", "done"])
+
     def test_health_config_and_page(self):
         self.assertEqual(json.load(self.get("/healthz"))["ok"], True)
         cfg = json.load(self.get("/api/config"))
@@ -400,6 +445,44 @@ class ServerE2ETest(Base):
             page = r.read().decode("utf-8")
         self.assertIn("<!doctype html>", page.lower())
         self.assertIn("Arxie", page)
+
+
+class SinceQueryTest(Base):
+    """since_months becomes a day-granular arXiv submittedDate window and reaches the tool."""
+
+    def test_since_adds_a_day_granular_window(self):
+        expr = arxiv.build_query("graph neural networks", "", "and", 12)
+        m = re.search(r"submittedDate:\[(\d{12}) TO (\d{12})\]", expr)
+        self.assertIsNotNone(m)
+        self.assertTrue(m.group(1).endswith("0000"))
+        self.assertTrue(m.group(2).endswith("2359"))
+        self.assertLess(m.group(1), m.group(2))
+
+    def test_no_since_means_no_date_clause(self):
+        self.assertNotIn("submittedDate", arxiv.build_query("graph neural networks"))
+
+    def test_since_is_clamped_and_offline_ignores_it(self):
+        self.assertIn("submittedDate", arxiv.build_query("x", "", "or", 999))
+        papers, source = arxiv.search(QUERY, 5, "", True, 12)
+        self.assertEqual(source, "demo")
+        self.assertTrue(papers)
+
+    def test_the_search_tool_passes_since(self):
+        st = agent_mod.State("topic", 10, "", 12)
+        with mock.patch.object(arxiv, "search", return_value=([], "arxiv")) as s:
+            agent_mod._tool(st, "search_arxiv", {"query": "graph rag"})
+        self.assertEqual(s.call_args[0][4], 12)
+        st = agent_mod.State("topic", 10, "")
+        with mock.patch.object(arxiv, "search", return_value=([], "arxiv")) as s:
+            agent_mod._tool(st, "search_arxiv", {"query": "graph rag", "since_months": 6})
+        self.assertEqual(s.call_args[0][4], 6)
+
+    def test_a_search_reports_progress(self):
+        st = agent_mod.State("topic", 10, "")
+        with mock.patch.object(arxiv, "search", return_value=([], "arxiv")):
+            _, events = agent_mod._tool(st, "search_arxiv", {"query": "graph rag"})
+        self.assertEqual(events[0][0], "progress")
+        self.assertIn("1/5", events[0][1]["msg"])
 
 
 class CacheTest(Base):
@@ -473,6 +556,43 @@ class CachePruneTest(Base):
             self.assertEqual(cache.get("k4"), 4)
 
 
+class CacheExpiryTest(Base):
+    """Expiry is stored per entry (not only inferred from a caller's ttl), and stats/clear work."""
+
+    def test_expired_entry_is_a_miss_without_a_ttl_argument(self):
+        cache.put("short", {"a": 1}, 0.05)
+        time.sleep(0.15)
+        self.assertIsNone(cache.get("short"))
+        cache.put("keep", {"b": 2}, 3600)
+        self.assertEqual(cache.get("keep"), {"b": 2})
+        self.assertEqual(cache.get("keep", 0), {"b": 2})  # a stored expiry beats a tiny ttl
+
+    def test_stats_and_clear(self):
+        cache.put("a", 1, 3600)
+        self.assertEqual(cache.stats()["rows"], 1)
+        self.assertGreater(cache.stats()["bytes"], 0)
+        self.assertEqual(cache.clear(), 1)
+        self.assertEqual(cache.stats()["rows"], 0)
+
+    def test_an_old_cache_file_is_upgraded_in_place(self):
+        import sqlite3
+
+        c = sqlite3.connect(os.environ["RC_CACHE"])
+        c.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, ts REAL NOT NULL)")
+        c.execute("INSERT INTO kv VALUES ('old', ? , ?)", (json.dumps("v"), time.time() - 30))
+        c.commit()
+        c.close()
+        self.assertEqual(cache.get("old"), "v")
+        cache.put("new", "n", 3600)
+        self.assertEqual(cache.get("new"), "n")
+        self.assertEqual(cache.get("old"), "v")
+
+    def test_an_expired_entry_is_a_miss(self):
+        cache.put("done", 1, 0.01)
+        time.sleep(0.05)
+        self.assertIsNone(cache.get("done"))
+
+
 class SseWriteTest(Base):
     """A client that hangs up mid-stream ends the search, it never raises (Windows 10053)."""
 
@@ -490,6 +610,16 @@ class SseWriteTest(Base):
         self.assertTrue(server._write_sse(wfile, "step", {"n": 1}))
         self.assertEqual(wfile.write.call_args[0][0], b'event: step\ndata: {"n": 1}\n\n')
         wfile.flush.assert_called_once()
+
+    def test_comment_keepalive_is_a_valid_frame(self):
+        import server  # noqa: E402
+
+        wfile = mock.Mock()
+        self.assertTrue(server._write_comment(wfile))
+        self.assertEqual(wfile.write.call_args[0][0], b": ping\n\n")
+        wfile = mock.Mock()
+        wfile.write.side_effect = ConnectionAbortedError(10053, "connection aborted")
+        self.assertFalse(server._write_comment(wfile))
 
 
 class FlakyHandler(BaseHTTPRequestHandler):

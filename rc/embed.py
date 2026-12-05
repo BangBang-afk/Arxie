@@ -51,6 +51,6 @@ def scores(query: str, papers: list[dict]) -> list[float]:
         out = _post([papers[i]["title"] + ". " + papers[i]["abstract"] for i in chunk])
         for i, v in zip(chunk, out):
             vecs[i] = v
-            cache.put(f"emb:{model}:{papers[i]['id']}", v)
+            cache.put(f"emb:{model}:{papers[i]['id']}", v, 30 * 24 * 3600)
     qv = _post([query])[0]
     return [cosine(qv, vecs[i]) for i in range(len(papers))]

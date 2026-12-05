@@ -168,7 +168,7 @@ def get(pid: str) -> dict:
             continue
         doc = extract(page, pid)
         if doc["intro"] or doc["results"]:
-            cache.put(key, doc)
+            cache.put(key, doc, CACHE_TTL)
             return doc
         last = FullTextError("the HTML page had no readable sections")
     detail = " ".join(str(last or "").split())[:120]

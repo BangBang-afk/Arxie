@@ -70,8 +70,12 @@ def parse(xml_text: str) -> list[dict]:
     return papers
 
 
-def build_query(q: str, cats: str = "", mode: str = "and") -> str:
-    """AND of the key terms first (precise); OR fallback (broad) when AND returns too little."""
+def build_query(q: str, cats: str = "", mode: str = "and", since_months: int = 0) -> str:
+    """AND of the key terms first (precise); OR fallback (broad) when AND returns too little.
+
+    since_months > 0 adds a day-granular `submittedDate` window (stable within a day, so the
+    cache key does not churn every minute).
+    """
     raw = re.findall(r"[A-Za-z0-9]+", q)
     terms = []
     for t in raw:
@@ -87,6 +91,16 @@ def build_query(q: str, cats: str = "", mode: str = "and") -> str:
     cat_list = [c for c in re.split(r"[,\s]+", cats) if c]
     if cat_list:
         expr += " AND (" + " OR ".join(f"cat:{c}" for c in cat_list) + ")"
+    if since_months:
+        span = min(120, max(1, int(since_months))) * 30.44 * 86400
+        start = time.gmtime(time.time() - span)
+        expr += (
+            " AND submittedDate:["
+            + time.strftime("%Y%m%d0000", start)
+            + " TO "
+            + time.strftime("%Y%m%d2359", time.gmtime())
+            + "]"
+        )
     return expr
 
 
@@ -128,19 +142,25 @@ def _fetch(query: str, limit: int) -> tuple[list[dict], str]:
         {"search_query": query, "start": 0, "max_results": limit, "sortBy": "relevance", "sortOrder": "descending"}
     )
     papers = parse(_http(f"{API}?{params}"))
-    cache.put(key, papers)
+    cache.put(key, papers, CACHE_TTL)
     return papers, "arxiv"
 
 
-def search(q: str, n: int = 15, cats: str = "", offline: bool = False) -> tuple[list[dict], str]:
-    """Return (candidate papers, source). Over-fetches so our own ranking has room to improve on arXiv's."""
+def search(
+    q: str, n: int = 15, cats: str = "", offline: bool = False, since_months: int = 0
+) -> tuple[list[dict], str]:
+    """Return (candidate papers, source). Over-fetches so our own ranking has room to improve on arXiv's.
+
+    since_months keeps only papers submitted in the last N months (0 = any time).
+    """
     if offline or os.environ.get("RC_OFFLINE") == "1":
         with open(FIXTURE, encoding="utf-8") as f:
             return parse(f.read()), "demo"
+    since_months = max(0, min(120, int(since_months or 0)))
     limit = min(100, max(30, n * 3))
-    papers, source = _fetch(build_query(q, cats, "and"), limit)
+    papers, source = _fetch(build_query(q, cats, "and", since_months), limit)
     if len(papers) < n:  # too narrow: broaden to OR and merge
-        more, src2 = _fetch(build_query(q, cats, "or"), limit)
+        more, src2 = _fetch(build_query(q, cats, "or", since_months), limit)
         seen = {p["id"] for p in papers}
         papers += [p for p in more if p["id"] not in seen]
         if src2 == "arxiv":

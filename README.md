@@ -34,8 +34,10 @@ No `pip install` is required. Every dependency is in the Python standard library
 ## What you get
 
 - **Live arXiv search** with an AND query first and an OR fallback when results are too few.
-  Requests are serialised and spaced **≥ 3 s** apart, with a descriptive User-Agent and a 24 h SQLite cache
-  that drops entries older than 14 days and keeps at most 2000 rows.
+  Requests are serialised and spaced **≥ 3 s** apart, with a descriptive User-Agent and a per-entry TTL
+  SQLite cache that drops expired entries and keeps at most 2000 rows.
+- **Recency filter** — “Any time” or the last 3 / 6 / 12 / 24 / 60 months, compiled into arXiv's own
+  `submittedDate` window. The CLI takes `--since`, the API takes `since=<months>`.
 - **Hybrid ranking** — BM25 + TF-IDF cosine + phrase bonus; title weighted double; optional embeddings.
 - **Relevance floor** — zero-score papers are dropped when enough real matches exist. If they are needed
   to fill the requested count, they are shown with a `weak match` badge instead of silently padding.
@@ -59,9 +61,9 @@ The agent is optional. Set an OpenAI-compatible endpoint whose model supports to
 RC_LLM_URL=http://localhost:11434/v1 RC_LLM_MODEL=llama3.1 python server.py
 ```
 
-Tools are read-only (`search_arxiv`, `read_abstracts`, `rank_and_map`, `summarize_papers`,
-`read_full_text`, `get_citations`, `get_references`, `compare_papers`, `find_benchmarks`,
-`submit_report`). Step, search, full-text and citation-graph budgets are enforced, tool errors are fed
+Tools are read-only (`search_arxiv` — which also takes `since_months` for a recency window —
+`read_abstracts`, `rank_and_map`, `summarize_papers`, `read_full_text`, `get_citations`,
+`get_references`, `compare_papers`, `find_benchmarks`, `submit_report`). Step, search, full-text and citation-graph budgets are enforced, tool errors are fed
 back to the model, and any failure falls back to quick mode with a `warning` event — never a blank
 page. See `.env.example` for OpenAI, OpenRouter, LM Studio and vLLM examples.
 
@@ -72,7 +74,8 @@ introduction and results sections (so results tables are finally visible); `get_
 All are bounded and read-only.
 
 Prefer the terminal? `python -m rc "retrieval-augmented generation" -n 15 --md` prints the same brief
-as Markdown from quick mode (no model needed; add `--offline` for the demo papers). `python -m rc.mcp`
+as Markdown (add `--offline` for the demo papers, `--json` for the full result, `--since 12` for the
+last year, `--mode agent` for the model-driven run when `RC_LLM_*` is set). `python -m rc.mcp`
 exposes the same tools over the Model Context Protocol (stdio) for opencode, Claude Desktop and other
 MCP clients.
 
@@ -86,6 +89,9 @@ Reliability and honesty checks that run without a real model:
   against the source abstracts. Unsupported numbers are flagged on the card (`⚠ Not in the abstract`) and
   in the report warning instead of being presented as fact.
 - **Scripted mock model** — the full agent loop is covered offline in `tests/test_agent.py`.
+- **Agent harness** — `python tools/eval_agent.py` plays four scripted models (content-only calls,
+  refusal, unknown tool, endpoint outage) and checks the guarantees; `--live --url … --model …` runs
+  the same topic against a real endpoint and prints what actually happened.
 
 > Tuning against three **real** models (Ollama, a small hosted model, a strong one) has **not** been
 > executed here: this environment has no tool-calling model or key. The agent's behaviour with real
@@ -110,6 +116,7 @@ Real environment variables win over `.env`.
 | `RC_LLM_WORKERS` | `4` | Parallel summary batches |
 | `RC_LLM_JSON_MODE` | unset | `1` = request `response_format=json_object` |
 | `RC_AGENT_STEPS` | `8` | Hard cap on agent turns |
+| `RC_SSE_PING` | `10` | Seconds of stream silence before a keepalive comment |
 | `RC_EMBED_URL` | unset | OpenAI-compatible embeddings base URL |
 | `RC_EMBED_MODEL` | unset | Embedding model; enables semantic re-ranking |
 | `RC_EMBED_KEY` | unset | Bearer token for embeddings |
@@ -118,7 +125,8 @@ Real environment variables win over `.env`.
 
 ## API
 
-`GET /api/search?q=<topic>&n=<5..50>&cats=<cs.LG,cs.CL>&mode=auto|agent|quick` returns Server-Sent Events:
+`GET /api/search?q=<topic>&n=<5..50>&cats=<cs.LG,cs.CL>&since=<0..120>&mode=auto|agent|quick`
+returns Server-Sent Events. `since` keeps only papers from the last N months (`0` = any time).
 
 | Event | Payload |
 |---|---|
@@ -126,18 +134,24 @@ Real environment variables win over `.env`.
 | `summaries` | `{paper_id: summary}` batches as an LLM finishes |
 | `synthesis` | `{consensus, tensions, gaps}` |
 | `step` | agent step (only in agent mode) |
+| `progress` | `{msg}` search progress before the map exists (agent mode) |
 | `warning` | non-fatal degradation (LLM/embeddings down, parsing issue) |
 | `error` | fatal search error, e.g. arXiv unreachable |
 | `done` | `{took_ms}` |
 
-Also: `GET /healthz`, `GET /api/config`, `GET /` (the app).
+While a stage is slow (arXiv's 3 s gap, a model turn) the server writes an SSE comment every
+`RC_SSE_PING` seconds, so proxies and browsers do not drop an idle stream.
+
+Also: `GET /healthz`, `GET /api/config`, `GET /api/status` (version, cache rows/bytes, LLM and
+embeddings state), `GET /api/cache` (row count and file size), `POST /api/cache/clear`, `GET /` (the app).
 
 ## Verify
 
 ```bash
-python -m unittest discover -s tests -v   # 63 offline tests, no network, ~5 s
+python -m unittest discover -s tests -v   # 85 offline tests, no network, ~4 s
 python tools/bench.py                     # cold start, latency p50/p95, page weight
 python tools/eval_clusters.py             # clustering purity on the synthetic demo
+python tools/eval_agent.py                # scripted agent failure modes (offline); --live for a real model
 python tools/smoke_live.py                # live arXiv: 5 topics, politeness, cache
 ```
 
@@ -145,12 +159,12 @@ Measured on 2026-12-05 (Windows, Python 3.12):
 
 | Check | Result |
 |---|---|
-| Offline pipeline, n=15, p50 / p95 | **28.3 ms / 42.6 ms** (limit 50 ms) |
-| Cold start (`import server`, best of 5) | **95 ms** (limit 200 ms) |
-| Page weight | **49.4 KB** (limit 60 KB) |
+| Offline pipeline, n=15, p50 / p95 | **26.6 ms / 35.2 ms** (limit 50 ms) |
+| Cold start (`import server`, best of 5) | **112 ms** (limit 200 ms) |
+| Page weight | **53.2 KB** (limit 60 KB) |
 | Demo clustering purity | **0.846** with all 13 papers, **0.800** at n=10 (target ≥ 0.8) |
 | Live smoke: 5 topics × 10 papers | 30 candidates each, request gaps **3.00 s**, cached repeat **0.8–1.9 ms** |
-| Tests | **68 passed** in ~5.5 s |
+| Tests | **85 passed** in ~4 s |
 
 ## Architecture
 
@@ -202,6 +216,7 @@ it from a checkout. Running `python server.py` never requires an install.
 - **Demo data is synthetic.** `RC_OFFLINE=1` uses hand-written `[Demo]` papers with ids `9999.*`; they are
   labelled in the UI and are not real literature.
 - **No auth, no DB, no accounts.** Progress lives in memory / `localStorage`; the cache is a local SQLite file.
-- The agent has only been validated against a scripted mock model so far; real-model behaviour varies.
-  Its deterministic reliability checks (tool-call recovery, number verification, trace) are tested.
+- The agent's deterministic guarantees are tested offline (`tests/test_agent.py`,
+  `tools/eval_agent.py`); tuning against real models is still a manual step (`--live` exists for it,
+  but it has not been run in this environment because there is no tool-calling model or key here).
 - Built for a single local user. Don't expose `RC_HOST=0.0.0.0` to an untrusted network.

@@ -17,9 +17,9 @@ from .text import clip, tokens
 BATCH = 5
 
 
-def run(q: str, n: int = 15, cats: str = "", offline: bool = False):
+def run(q: str, n: int = 15, cats: str = "", offline: bool = False, since_months: int = 0):
     t0 = time.time()
-    cand, source = arxiv.search(q, n, cats, offline)
+    cand, source = arxiv.search(q, n, cats, offline, since_months)
     if not cand:
         yield "papers", {"query": q, "source": source, "papers": [], "clusters": [], "took_ms": _ms(t0)}
         yield "done", {"took_ms": _ms(t0)}

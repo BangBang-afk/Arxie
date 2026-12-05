@@ -9,7 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,7 +19,10 @@ import rc.__main__ as cli  # noqa: E402
 import rc.mcp as mcp  # noqa: E402
 from rc import agent, arxiv, fulltext, scholar  # noqa: E402
 
-ENV_KEYS = ("RC_OFFLINE", "RC_CACHE", "RC_S2_URL", "RC_S2_KEY")
+ENV_KEYS = (
+    "RC_OFFLINE", "RC_CACHE", "RC_S2_URL", "RC_S2_KEY",
+    "RC_LLM_URL", "RC_LLM_MODEL", "RC_LLM_KEY", "RC_EMBED_URL", "RC_EMBED_MODEL",
+)
 
 HTML = """<!doctype html><html><body>
 <nav>Skip me</nav>
@@ -173,8 +176,31 @@ class CliTest(Base):
 
     def test_too_short_topic_is_a_usage_error(self):
         with self.assertRaises(SystemExit):
-            with redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 cli.main(["x"])
+
+    def test_json_output_offline(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cli.main(["retrieval-augmented generation", "-n", "5", "--offline", "--json"])
+        out = json.loads(buf.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(out["source"], "demo")
+        self.assertEqual(len(out["papers"]), 5)
+        self.assertIn("clusters", out)
+        self.assertEqual(out["warnings"], [])
+
+    def test_agent_mode_without_a_model_is_a_clear_error(self):
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = cli.main(["retrieval-augmented generation", "--mode", "agent", "--offline"])
+        self.assertEqual(code, 1)
+        self.assertIn("RC_LLM_URL", err.getvalue())
+
+    def test_since_range_is_validated(self):
+        with self.assertRaises(SystemExit):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                cli.main(["retrieval-augmented generation", "--since", "500", "--offline"])
 
 
 class PaperDict(Base):
