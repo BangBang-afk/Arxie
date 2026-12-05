@@ -3,6 +3,8 @@
 __pycache__/
 *.pyc
 
-# editor / agent tooling (local only)
+# editor / agent tooling and notes (local only)
 .opencode/
 opencode.json
+AGENTS.md
+PLAN.md

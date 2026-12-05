@@ -86,9 +86,9 @@ Reliability and honesty checks that run without a real model:
   in the report warning instead of being presented as fact.
 - **Scripted mock model** — the full agent loop is covered offline in `tests/test_agent.py`.
 
-> Phase 5 of `PLAN.md` also calls for tuning against three **real** models (Ollama, a small hosted model,
-> a strong one). That has **not** been executed here: this environment has no tool-calling model or key.
-> The agent's behaviour with real models, and the embedding quality on a hard query, remain unvalidated.
+> Tuning against three **real** models (Ollama, a small hosted model, a strong one) has **not** been
+> executed here: this environment has no tool-calling model or key. The agent's behaviour with real
+> models, and the embedding quality on a hard query, remain unvalidated.
 
 ## Configuration
 
