@@ -2,3 +2,7 @@
 .env
 __pycache__/
 *.pyc
+
+# editor / agent tooling (local only)
+.opencode/
+opencode.json
