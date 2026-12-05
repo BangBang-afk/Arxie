@@ -18,7 +18,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rc import arxiv, cluster, pipeline, rank, summarize  # noqa: E402
+from rc import arxiv, cache, cluster, pipeline, rank, summarize  # noqa: E402
 from rc import agent as agent_mod  # noqa: E402
 from rc import llm  # noqa: E402
 from rc import verify  # noqa: E402
@@ -429,6 +429,15 @@ class CacheTest(Base):
         self.assertEqual(source, "arxiv")
         self.assertEqual(self.calls["n"], 2)  # AND fetch, then OR fallback
         self.assertEqual(len(papers), 13)
+
+
+class CacheResilienceTest(Base):
+    """A broken cache path must degrade to "no cache", never crash a search."""
+
+    def test_unwritable_cache_is_a_miss_and_put_is_ignored(self):
+        os.makedirs(os.environ["RC_CACHE"])  # a directory where sqlite wants its file
+        self.assertIsNone(cache.get("missing"))
+        cache.put("k", {"a": 1})  # must not raise
 
 
 class FlakyHandler(BaseHTTPRequestHandler):

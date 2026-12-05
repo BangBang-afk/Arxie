@@ -25,7 +25,7 @@ def get(key: str, ttl: float | None = None):
             row = c.execute("SELECT v, ts FROM kv WHERE k = ?", (key,)).fetchone()
         finally:
             c.close()
-    except sqlite3.Error:
+    except Exception:  # noqa: BLE001 - a broken cache path must never fail a search
         return None
     if not row:
         return None
@@ -45,5 +45,5 @@ def put(key: str, value) -> None:
                 )
         finally:
             c.close()
-    except sqlite3.Error:
-        pass  # cache is best-effort
+    except Exception:  # noqa: BLE001 - cache is best-effort, a bad path must not crash a run
+        pass
