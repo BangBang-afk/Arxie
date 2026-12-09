@@ -18,23 +18,17 @@ import urllib.parse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
+from rc.envload import load as load_dotenv  # noqa: E402 - .env first: RC_PORT etc. come from it
 
-def load_dotenv(path: str) -> None:
-    """Minimal .env reader (KEY=VALUE per line). Real environment variables win."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    k, v = line.split("=", 1)
-                    os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
-    except OSError:
-        pass
-
-
-load_dotenv(os.path.join(ROOT, ".env"))
+load_dotenv()
 
 CATS_OK = re.compile(r"^[A-Za-z.\-, ]{0,80}$")
+# The page has no external assets at all: inline CSS and JS, images as data: URIs. Lock that down.
+CSP = (
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+    "frame-ancestors 'none'"
+)
 _handler = None
 
 
@@ -90,13 +84,29 @@ def _handler_class():
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
         def _json(self, code: int, obj):
-            self._send(code, json.dumps(obj).encode(), "application/json")
+            self._send(code, json.dumps(obj).encode(), "application/json", {"Cache-Control": "no-store"})
+
+        def _host_ok(self) -> bool:
+            """Refuse a Host we do not serve, so a rebound DNS name cannot reach the API."""
+            bind = str((getattr(self.server, "server_address", None) or ("",))[0] or "")
+            if bind in ("", "0.0.0.0", "::"):
+                return True  # started on a public interface on purpose (Docker, LAN)
+            host = (self.headers.get("Host") or "").strip()
+            if host.startswith("["):
+                name = host[1:].split("]", 1)[0]
+            elif host.count(":") == 1:
+                name = host.rsplit(":", 1)[0]
+            else:
+                name = host
+            return name in {bind, "localhost", "127.0.0.1", "::1"}
 
         # -- routes
         def do_GET(self):  # noqa: N802
@@ -104,6 +114,8 @@ def _handler_class():
 
             url = urllib.parse.urlparse(self.path)
             qs = urllib.parse.parse_qs(url.query)
+            if not self._host_ok():
+                return self._json(403, {"error": "unexpected Host header"})
             if url.path == "/":
                 try:
                     with open(os.path.join(ROOT, "static", "index.html"), "rb") as f:
@@ -152,6 +164,8 @@ def _handler_class():
 
         def do_POST(self):  # noqa: N802
             url = urllib.parse.urlparse(self.path)
+            if not self._host_ok():
+                return self._json(403, {"error": "unexpected Host header"})
             origin = self.headers.get("Origin")
             if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host", ""):
                 return self._json(403, {"error": "cross-origin request refused"})
@@ -172,8 +186,10 @@ def _handler_class():
                 n = 15
             mode = qs.get("mode", ["auto"])[0]  # auto | agent | quick
             use_agent = llm.enabled() and mode in ("auto", "agent")
-            if not (2 <= len(q) <= 200) or not CATS_OK.match(cats):
+            if not 2 <= len(q) <= 200:
                 return self._json(400, {"error": "Enter a topic between 2 and 200 characters."})
+            if not CATS_OK.match(cats):
+                return self._json(400, {"error": "Categories may contain letters, numbers, dots, commas and spaces only."})
             try:
                 since = min(120, max(0, int(qs.get("since", ["0"])[0] or 0)))
             except ValueError:

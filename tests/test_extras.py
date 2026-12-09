@@ -22,6 +22,7 @@ from rc import agent, arxiv, fulltext, pipeline, rank, scholar  # noqa: E402
 ENV_KEYS = (
     "RC_OFFLINE", "RC_CACHE", "RC_S2_URL", "RC_S2_KEY", "RC_S2_ENRICH",
     "RC_LLM_URL", "RC_LLM_MODEL", "RC_LLM_KEY", "RC_EMBED_URL", "RC_EMBED_MODEL",
+    "RC_ENV_FILE", "RC_ARXIV_URL",
 )
 
 HTML = """<!doctype html><html><body>
@@ -52,6 +53,7 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="rc_extras_")
         os.environ["RC_CACHE"] = os.path.join(self.tmp, "cache.sqlite")
         os.environ["RC_OFFLINE"] = "1"
+        os.environ["RC_ENV_FILE"] = os.path.join(self.tmp, "no-such.env")
         self.addCleanup(self._restore)
 
     def _restore(self):
@@ -336,6 +338,47 @@ class ScholarEnrichTest(Base):
         pipeline._mark_trending(papers)
         self.assertTrue(papers[-1].get("trending"))
         self.assertFalse(papers[0].get("trending"))
+
+
+class EnvLoadTest(Base):
+    """The CLI and MCP server read the same .env as the web app, and real env vars win."""
+
+    def test_parse_skips_comments_and_strips_quotes(self):
+        from rc import envload
+
+        got = envload.parse('# note\nA=1\nB = "two" \nnot a pair\n')
+        self.assertEqual(got, {"A": "1", "B": "two"})
+
+    def test_load_fills_missing_values_only(self):
+        from rc import envload
+
+        path = os.path.join(self.tmp, "x.env")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("RC_TEST_NEW=from-file\nRC_TEST_KEEP=from-file\n")
+        os.environ["RC_TEST_KEEP"] = "from-env"
+        self.addCleanup(os.environ.pop, "RC_TEST_NEW", None)
+        self.addCleanup(os.environ.pop, "RC_TEST_KEEP", None)
+        self.assertEqual(envload.load(path), 1)
+        self.assertEqual(os.environ["RC_TEST_NEW"], "from-file")
+        self.assertEqual(os.environ["RC_TEST_KEEP"], "from-env")
+
+    def test_a_missing_file_is_not_an_error(self):
+        from rc import envload
+
+        self.assertEqual(envload.load(os.path.join(self.tmp, "absent.env")), 0)
+
+    def test_cli_loads_the_env_file_before_choosing_a_mode(self):
+        from rc import envload
+
+        with mock.patch.object(envload, "load") as load, redirect_stdout(io.StringIO()):
+            cli.main(["retrieval-augmented generation", "--offline"])
+        self.assertTrue(load.called)
+
+    def test_the_arxiv_endpoint_is_read_after_import(self):
+        os.environ["RC_ARXIV_URL"] = "https://example.invalid/api"
+        self.assertEqual(arxiv._api(), "https://example.invalid/api")
+        os.environ.pop("RC_ARXIV_URL", None)
+        self.assertEqual(arxiv._api(), arxiv.DEFAULT_API)
 
 
 if __name__ == "__main__":

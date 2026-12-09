@@ -200,7 +200,7 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     es: null, papers: [], byId: new Map(), clusters: [], hidden: new Set(),
     summary: new Map(), star: new Set(), trace: new Map(), cfg: { llm: false },
     agent: false, source: '', ranker: '', llm: false, query: '', took: 0, done: false,
-    hit: [], hover: -1, sel: -1, report: null, raf: 0, cmp: new Set(),
+    hit: [], hover: -1, sel: -1, report: null, raf: 0, cmp: new Set(), memDone: false,
     last: null, mem: loadMem()
   };
   try {
@@ -216,7 +216,8 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
       return (Array.isArray(a) ? a : []).filter(function (x) {
         return x && typeof x.q === 'string' && x.q.length >= 2 && Array.isArray(x.seen);
       }).slice(0, 12).map(function (x) {
-        return { q: x.q.slice(0, 200), n: x.n, cats: String(x.cats || '').slice(0, 80), since: x.since,
+        return { q: x.q.slice(0, 200), n: x.n, cats: String(x.cats || '').slice(0, 80),
+          since: String(x.since == null ? '0' : x.since),
           seen: x.seen.filter(function (s) { return typeof s === 'string'; })
             .map(function (s) { return s.slice(0, 40); }).slice(-400) };
       });
@@ -251,7 +252,7 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     closeStream();
     S.papers = []; S.byId = new Map(); S.clusters = []; S.hidden.clear();
     S.summary.clear(); S.trace.clear(); S.hit = []; S.hover = -1;
-    S.agent = false; S.done = false; S.took = 0; S.report = null; S.sel = -1;
+    S.agent = false; S.done = false; S.took = 0; S.report = null; S.sel = -1; S.memDone = false;
     S.cmp.clear();
     $('#progress').hidden = true;
     $('#results').replaceChildren();
@@ -370,7 +371,7 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     $('#empty').hidden = S.papers.length > 0;
     $('#library').hidden = S.papers.length === 0;
     updateLibrary();
-    remember();
+    if (!S.memDone) { S.memDone = true; remember(); }
     requestMapDraw();
   }
   function onSummaries(got) {

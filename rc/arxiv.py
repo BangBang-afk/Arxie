@@ -9,8 +9,13 @@ import time
 from . import cache
 from .text import STOP
 
-API = os.environ.get("RC_ARXIV_URL", "https://export.arxiv.org/api/query")
+DEFAULT_API = "https://export.arxiv.org/api/query"
 NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
+
+
+def _api() -> str:
+    """Read the endpoint per call, so RC_ARXIV_URL from a .env (or a test) works after import."""
+    return os.environ.get("RC_ARXIV_URL", DEFAULT_API)
 CACHE_TTL = 24 * 3600
 MIN_GAP = 3.0  # arXiv asks for at most one request every 3 seconds
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures", "demo_atom.xml")
@@ -141,7 +146,7 @@ def _fetch(query: str, limit: int) -> tuple[list[dict], str]:
     params = urllib.parse.urlencode(
         {"search_query": query, "start": 0, "max_results": limit, "sortBy": "relevance", "sortOrder": "descending"}
     )
-    papers = parse(_http(f"{API}?{params}"))
+    papers = parse(_http(f"{_api()}?{params}"))
     cache.put(key, papers, CACHE_TTL)
     return papers, "arxiv"
 

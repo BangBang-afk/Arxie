@@ -91,6 +91,9 @@ def as_json(q: str, events: list[tuple[str, dict]]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from . import envload
+
+    envload.load()  # .env first: RC_LLM_* decides the mode and RC_CACHE the cache path
     for stream in (sys.stdout, sys.stderr):  # briefs contain · and ⚠; Windows pipes are often cp1252
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")

@@ -47,9 +47,10 @@ Work in steps, calling tools:
    (tensions), what is missing (gaps), and a reading_order of paper ids (foundational first). Before you
    submit, re-read your report against the summaries and drop any claim or number you cannot support.
 
-Rules: you only know what the tools return, and only abstracts, never full text. Never invent papers, numbers or
-claims. For fast-moving topics, pass since_months to search_arxiv (e.g. 12) to prefer recent work. Cite papers by id. If a tool returns an error, adapt (different query, fewer ids). Be efficient: stop as
-soon as you can write a good report. You have at most {steps} tool-using steps."""
+Rules: you only know what the tools return: abstracts, plus the introduction and results of papers you read with
+read_full_text. Never invent papers, numbers or claims. For fast-moving topics, pass since_months to search_arxiv
+(e.g. 12) to prefer recent work. Cite papers by id. If a tool returns an error, adapt (different query, fewer ids).
+Be efficient: stop as soon as you can write a good report. You have at most {steps} tool-using steps."""
 
 TOOLS = [
     {

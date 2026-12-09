@@ -56,6 +56,9 @@ def handle(st: agent.State, msg: dict) -> dict | None:
 
 
 def main() -> None:
+    from . import envload
+
+    envload.load()  # the same .env as the web app and the CLI
     st = agent.State("", 15, "")
     for line in sys.stdin:
         line = line.strip()

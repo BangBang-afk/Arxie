@@ -32,6 +32,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return ap.parse_args(argv)
 
 
+def browser_url(host: str, port: int) -> str:
+    """The address a browser can open: a wildcard bind is reached through loopback."""
+    name = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    return f"http://{name}:{port}"
+
+
 def _open_when_ready(url: str) -> None:
     time.sleep(0.6)  # let serve_forever start accepting before the browser asks
     try:
@@ -72,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     port = srv.server_port
-    url = f"http://{args.host}:{port}"
+    url = browser_url(args.host, port)
     mode = "offline demo" if os.environ.get("RC_OFFLINE") == "1" else "live arXiv"
     print(f"Arxie is running at {url}  ({mode})", flush=True)
     print("Open that address if your browser did not open. Press Ctrl+C to stop.")

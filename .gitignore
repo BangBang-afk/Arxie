@@ -2,6 +2,9 @@
 .env
 __pycache__/
 *.pyc
+.venv/
+*.log
+.DS_Store
 
 # editor / agent tooling and notes (local only)
 .opencode/

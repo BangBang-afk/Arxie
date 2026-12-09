@@ -25,7 +25,7 @@ quick mode. Add a tool-calling model and Arxie plans its own searches instead.
   on the next run.
 - **Optional agent** — a tool-calling model decides which searches to run and when it has enough to
   write the brief. Every failure falls back to quick mode.
-- **Exports** — Markdown brief and BibTeX reading list; stars persist locally.
+- **Exports** — Markdown brief, BibTeX reading list and the full result as JSON; stars persist locally.
 - **CLI and MCP** — the same pipeline from a terminal or as an MCP server.
 
 ## Run it
@@ -128,14 +128,16 @@ MCP clients.
 
 ## Configuration
 
-Environment variables win over a local `.env` (see `.env.example`).
+Environment variables win over a local `.env` (see `.env.example`). The server, `python -m rc` and
+`python -m rc.mcp` all load it; point `RC_ENV_FILE` at another file to override which one.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `RC_PORT` | `8765` | HTTP port |
 | `RC_HOST` | `127.0.0.1` | Bind address. `0.0.0.0` exposes an app **without authentication** |
 | `RC_OFFLINE` | unset | `1` = synthetic `[Demo]` papers, no network |
-| `RC_CACHE` | `.cache/rc-cache.sqlite` | SQLite response cache (24 h TTL) |
+| `RC_CACHE` | `.cache/rc.sqlite` | SQLite response cache (24 h TTL) |
+| `RC_ENV_FILE` | `./.env` | Which env file to load |
 | `RC_ARXIV_URL` | `https://export.arxiv.org/api/query` | arXiv endpoint override |
 | `RC_SSE_PING` | `10` | Seconds of stream silence before a keepalive comment |
 | `RC_VERBOSE` | unset | `1` = request log + agent trace |
@@ -172,6 +174,19 @@ streams Server-Sent Events:
 Also available: `GET /healthz`, `GET /api/config`, `GET /api/status`, `GET /api/cache`,
 `POST /api/cache/clear`, and `GET /` for the app.
 
+## Security
+
+- Binds **127.0.0.1** by default. There is no login, so `RC_HOST=0.0.0.0` exposes an unauthenticated
+  app; use it only on a network you trust.
+- Requests with a `Host` that is not loopback are refused (unless you bound a public interface on
+  purpose), so a rebound DNS name cannot drive the API.
+- `POST /api/cache/clear` refuses a cross-origin `Origin` header.
+- Every response sends `Content-Security-Policy` (`default-src 'none'`, inline CSS/JS only),
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+  API replies are `Cache-Control: no-store`.
+- Tools are read-only, parameters are clamped, and model-written numbers are checked against the
+  abstracts before they reach the page.
+
 ## Docker
 
 ```bash
@@ -192,6 +207,8 @@ python tools/smoke_live.py                # live arXiv politeness + cache
 ```
 
 `tools/eval_agent.py --live --url … --model …` runs a scripted topic against a real endpoint.
+`.github/workflows/ci.yml` runs the test suite, the benchmark gate and both eval scripts on Ubuntu and
+Windows for Python 3.10 and 3.13.
 
 ## Limitations
 

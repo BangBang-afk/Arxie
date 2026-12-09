@@ -38,6 +38,13 @@ class StartArgsTest(unittest.TestCase):
         self.assertEqual(args.port, 9000)
 
 
+class StartUrlTest(unittest.TestCase):
+    def test_a_wildcard_bind_is_opened_through_loopback(self):
+        self.assertEqual(start.browser_url("0.0.0.0", 8765), "http://127.0.0.1:8765")
+        self.assertEqual(start.browser_url("::", 9000), "http://127.0.0.1:9000")
+        self.assertEqual(start.browser_url("192.168.1.5", 8765), "http://192.168.1.5:8765")
+
+
 class StartFallbackTest(unittest.TestCase):
     def test_busy_default_port_moves_to_the_next_free_one(self):
         seen = []

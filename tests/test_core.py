@@ -30,6 +30,7 @@ QUERY = "retrieval-augmented generation"
 ENV_KEYS = (
     "RC_OFFLINE", "RC_CACHE", "RC_LLM_URL", "RC_LLM_MODEL", "RC_LLM_KEY",
     "RC_LLM_WORKERS", "RC_LLM_JSON_MODE", "RC_AGENT_STEPS", "RC_EMBED_URL", "RC_EMBED_MODEL",
+    "RC_ENV_FILE", "RC_ARXIV_URL", "RC_SSE_PING",
 )
 
 
@@ -66,6 +67,8 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="rc_core_")
         os.environ["RC_OFFLINE"] = "1"
         os.environ["RC_CACHE"] = os.path.join(self.tmp, "cache.sqlite")
+        # a developer's own .env must never decide a test's mode or endpoint
+        os.environ["RC_ENV_FILE"] = os.path.join(self.tmp, "no-such.env")
         self.addCleanup(self._restore)
 
     def _restore(self):
@@ -432,6 +435,25 @@ class ServerE2ETest(Base):
         with self.get("/") as r:
             self.assertEqual(r.headers["X-Frame-Options"], "DENY")
             self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
+            self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+            csp = r.headers["Content-Security-Policy"]
+            self.assertIn("default-src 'none'", csp)
+            self.assertIn("connect-src 'self'", csp)
+            self.assertIn("frame-ancestors 'none'", csp)
+
+    def test_json_responses_are_not_cached(self):
+        with self.get("/api/cache") as r:
+            self.assertEqual(r.headers["Cache-Control"], "no-store")
+
+    def test_an_unknown_host_is_refused(self):
+        req = urllib.request.Request(self.base + "/healthz", headers={"Host": "evil.example"})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=15)
+        self.assertEqual(ctx.exception.code, 403)
+        local = urllib.request.Request(self.base + "/healthz",
+                                       headers={"Host": f"localhost:{self.srv.server_port}"})
+        with urllib.request.urlopen(local, timeout=15) as r:
+            self.assertEqual(r.status, 200)
 
     def test_since_is_validated_and_passed_through(self):
         got = {}

@@ -129,9 +129,12 @@ def check(mode: str, events: list[tuple[str, dict]]) -> list[tuple[bool, str]]:
             (report_evt is not None, "recovered and submitted the report"),
         ]
     elif mode == "refuses":
+        # No model report: the fallback pipeline supplies the rule-based brief instead.
+        brief = report_evt or {}
         checks += [
             (any("step limit" in w for w in warnings), "nudged, then warned about the step limit"),
-            (report_evt is None, "no report was invented"),
+            (brief.get("mode") == "extractive" and "no model" in str(brief.get("overview", "")),
+             "no model-written report; the extractive brief stands in"),
         ]
     elif mode == "crash":
         checks += [
