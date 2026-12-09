@@ -358,6 +358,10 @@ class ServerE2ETest(Base):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=15)
 
+    def json(self, path):
+        with self.get(path) as r:
+            return json.load(r)
+
     def test_sse_endpoint_streams_papers_and_done(self):
         with self.get("/api/search?q=retrieval+augmented+generation&n=10") as r:
             self.assertTrue(r.headers["Content-Type"].startswith("text/event-stream"))
@@ -393,7 +397,7 @@ class ServerE2ETest(Base):
         self.assertIn("arXiv is unreachable", events[0][1]["msg"])
 
     def test_status_reports_version_and_cache(self):
-        st = json.load(self.get("/api/status"))
+        st = self.json("/api/status")
         self.assertTrue(st["ok"])
         self.assertIn("version", st)
         self.assertEqual(set(st["cache"]), {"rows", "bytes"})
@@ -401,11 +405,27 @@ class ServerE2ETest(Base):
 
     def test_cache_endpoints_report_stats_and_clear(self):
         cache.put("x", {"y": 1}, 3600)
-        self.assertGreaterEqual(json.load(self.get("/api/cache"))["rows"], 1)
+        self.assertGreaterEqual(self.json("/api/cache")["rows"], 1)
         req = urllib.request.Request(self.base + "/api/cache/clear", method="POST")
         with urllib.request.urlopen(req, timeout=15) as r:
             self.assertGreaterEqual(json.load(r)["cleared"], 1)
-        self.assertEqual(json.load(self.get("/api/cache"))["rows"], 0)
+        self.assertEqual(self.json("/api/cache")["rows"], 0)
+
+    def test_cache_clear_refuses_cross_origin_posts(self):
+        req = urllib.request.Request(self.base + "/api/cache/clear", method="POST",
+                                     headers={"Origin": "https://evil.example"})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=15)
+        self.assertEqual(ctx.exception.code, 403)
+        same = urllib.request.Request(self.base + "/api/cache/clear", method="POST",
+                                      headers={"Origin": self.base})
+        with urllib.request.urlopen(same, timeout=15) as r:
+            self.assertEqual(r.status, 200)
+
+    def test_pages_cannot_be_framed(self):
+        with self.get("/") as r:
+            self.assertEqual(r.headers["X-Frame-Options"], "DENY")
+            self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
 
     def test_since_is_validated_and_passed_through(self):
         got = {}
@@ -438,13 +458,17 @@ class ServerE2ETest(Base):
         self.assertEqual([e for e, _ in parse_sse(raw)], ["papers", "done"])
 
     def test_health_config_and_page(self):
-        self.assertEqual(json.load(self.get("/healthz"))["ok"], True)
-        cfg = json.load(self.get("/api/config"))
+        self.assertEqual(self.json("/healthz")["ok"], True)
+        cfg = self.json("/api/config")
         self.assertEqual(cfg, {"llm": False, "agent": False, "embeddings": False, "offline": True})
         with self.get("/") as r:
             page = r.read().decode("utf-8")
         self.assertIn("<!doctype html>", page.lower())
         self.assertIn("Arxie", page)
+        for marker in ('id="compare"', 'id="benchmarks"', "function renderCompare",
+                       "function renderBench", 'id="stNew"', "function remember"):
+            self.assertIn(marker, page)
+        self.assertNotIn("innerHTML", page)
 
 
 class SinceQueryTest(Base):

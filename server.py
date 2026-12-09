@@ -88,6 +88,8 @@ def _handler_class():
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -150,6 +152,9 @@ def _handler_class():
 
         def do_POST(self):  # noqa: N802
             url = urllib.parse.urlparse(self.path)
+            origin = self.headers.get("Origin")
+            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host", ""):
+                return self._json(403, {"error": "cross-origin request refused"})
             if url.path == "/api/cache/clear":
                 from rc import cache
 

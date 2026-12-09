@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 import os
 
-from . import arxiv, cluster, embed, llm, rank, summarize, verify
+from . import arxiv, cluster, embed, llm, rank, scholar, summarize, verify
 from .text import clip, tokens
 
 BATCH = 5
@@ -31,7 +31,14 @@ def run(q: str, n: int = 15, cats: str = "", offline: bool = False, since_months
             emb = embed.scores(q, cand)
         except Exception as e:  # noqa: BLE001 - any failure should degrade, not break the search
             yield "warning", {"msg": f"Embeddings unavailable, used lexical ranking ({_brief(e)})"}
-    payload, top = analyze(q, cand, n, source, emb, t0)
+    influence = None
+    if scholar.enrich_enabled() and source != "demo":
+        try:
+            scholar.enrich(cand)
+            influence = {p["id"]: p.get("citations", 0) for p in cand}
+        except Exception as e:  # noqa: BLE001 - citation data is optional
+            yield "warning", {"msg": f"Citation data unavailable, kept relevance ranking ({_brief(e)})"}
+    payload, top = analyze(q, cand, n, source, emb, t0, influence)
     yield "papers", payload
     papers, clusters = payload["papers"], payload["clusters"]
 
@@ -40,10 +47,18 @@ def run(q: str, n: int = 15, cats: str = "", offline: bool = False, since_months
     yield "done", {"took_ms": _ms(t0)}
 
 
-def analyze(q: str, cand: list[dict], n: int, source: str, emb: list[float] | None = None, t0: float | None = None):
+def analyze(
+    q: str,
+    cand: list[dict],
+    n: int,
+    source: str,
+    emb: list[float] | None = None,
+    t0: float | None = None,
+    influence: dict[str, float] | None = None,
+):
     """Rank + cluster + instant summaries for a set of candidate papers. Shared by the quick pipeline and the agent."""
     t0 = t0 or time.time()
-    scores, order = rank.rank(q, cand, emb)
+    scores, order = rank.rank(q, cand, emb, influence)
 
     # Relevance floor: hide zero-score papers when there are enough matches. If we must dip into them
     # to fill n, keep them and flag them as weak matches so the UI can say so.
@@ -84,12 +99,16 @@ def analyze(q: str, cand: list[dict], n: int, source: str, emb: list[float] | No
         }
         if i in weak:
             item["weak"] = True
+        if "citations" in p:
+            item["citations"] = int(p.get("citations") or 0)
+            item["influential"] = int(p.get("influential") or 0)
         papers.append(item)
+    _mark_trending(papers)
     payload = {
         "query": q,
         "source": source,
         "n_candidates": len(cand),
-        "ranker": "hybrid+embeddings" if emb else "hybrid",
+        "ranker": ("hybrid+embeddings" if emb else "hybrid") + ("+citations" if influence else ""),
         "llm": llm.enabled(),
         "papers": papers,
         "clusters": clusters,
@@ -143,6 +162,19 @@ def _llm_stage(top: list[dict], papers: list[dict], clusters: list[dict]):
 
 def _ms(t0: float) -> int:
     return int((time.time() - t0) * 1000)
+
+
+def _mark_trending(papers: list[dict]) -> None:
+    """Flag recent papers in the top citation quartile of this result set (needs S2 enrichment)."""
+    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 2 * 365.25 * 86400))
+    recent = [p for p in papers if p.get("citations") and (p.get("published") or "") >= cutoff]
+    if len(recent) < 4:
+        return
+    values = sorted(p["citations"] for p in recent)
+    cut = values[int(len(values) * 0.75)]
+    for p in recent:
+        if p["citations"] >= max(5, cut):
+            p["trending"] = True
 
 
 def _brief(e: Exception) -> str:

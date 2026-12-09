@@ -267,7 +267,14 @@ def _tool(st: State, name: str, a: dict) -> tuple[dict, list[tuple[str, dict]]]:
                 emb = embed.scores(st.topic, cand)
             except Exception:  # noqa: BLE001 - degrade to lexical
                 emb = None
-        payload, _ = pipeline.analyze(st.topic, cand, top_n, st.source, emb)
+        influence = None
+        if scholar.enrich_enabled() and st.source != "demo":
+            try:
+                scholar.enrich(cand)
+                influence = {p["id"]: p.get("citations", 0) for p in cand}
+            except Exception:  # noqa: BLE001 - citation data is optional
+                influence = None
+        payload, _ = pipeline.analyze(st.topic, cand, top_n, st.source, emb, influence=influence)
         payload["agent"] = True
         for p in payload["papers"]:  # keep earlier LLM summaries if we re-rank
             if p["id"] in st.summaries:

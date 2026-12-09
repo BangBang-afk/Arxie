@@ -64,8 +64,17 @@ def _unit(xs: list[float]) -> list[float]:
     return [x / m for x in xs] if m > 0 else [0.0 for _ in xs]
 
 
-def rank(query: str, papers: list[dict], emb_scores: list[float] | None = None) -> tuple[list[float], list[int]]:
-    """Return (score in 0..1 per paper, indices best-first)."""
+def rank(
+    query: str,
+    papers: list[dict],
+    emb_scores: list[float] | None = None,
+    influence: dict[str, float] | None = None,
+) -> tuple[list[float], list[int]]:
+    """Return (score in 0..1 per paper, indices best-first).
+
+    `influence` is an optional per-id citation signal (0..n). It nudges the final score by at most
+    6%, so relevance still leads and citation counts only break near-ties.
+    """
     q = tokens(query)
     docs = [doc_tokens(p) for p in papers]
     lex = _unit(bm25(q, docs))
@@ -81,5 +90,8 @@ def rank(query: str, papers: list[dict], emb_scores: list[float] | None = None) 
     if emb_scores:
         e = _unit([max(0.0, x) for x in emb_scores])
         score = [0.4 * s + 0.6 * x for s, x in zip(score, e)]
+    if influence:
+        inf = _unit([max(0.0, influence.get(p["id"], 0.0)) for p in papers])
+        score = [0.94 * s + 0.06 * x for s, x in zip(score, inf)]
     order = sorted(range(len(papers)), key=lambda i: -score[i])  # stable: ties keep arXiv's order
     return score, order

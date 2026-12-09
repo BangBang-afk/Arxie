@@ -17,10 +17,10 @@ sys.path.insert(0, ROOT)
 
 import rc.__main__ as cli  # noqa: E402
 import rc.mcp as mcp  # noqa: E402
-from rc import agent, arxiv, fulltext, scholar  # noqa: E402
+from rc import agent, arxiv, fulltext, pipeline, rank, scholar  # noqa: E402
 
 ENV_KEYS = (
-    "RC_OFFLINE", "RC_CACHE", "RC_S2_URL", "RC_S2_KEY",
+    "RC_OFFLINE", "RC_CACHE", "RC_S2_URL", "RC_S2_KEY", "RC_S2_ENRICH",
     "RC_LLM_URL", "RC_LLM_MODEL", "RC_LLM_KEY", "RC_EMBED_URL", "RC_EMBED_MODEL",
 )
 
@@ -254,6 +254,81 @@ class ToolBudgetTest(PaperDict):
         out, _ = agent._tool(st, "find_benchmarks", {"ids": [pid, pid2]})
         self.assertEqual(out["shared"], [{"dataset": "Natural Questions", "papers": [pid, pid2]}])
         self.assertEqual(len(out["by_paper"]), 2)
+
+
+class ScholarEnrichTest(Base):
+    """Optional citation counts: batched, cached, and never allowed to break a search."""
+
+    def test_batch_stats_are_cached(self):
+        calls = []
+
+        def fake(url, payload):
+            calls.append((url, payload))
+            return [{"citationCount": 12, "influentialCitationCount": 3},
+                    {"citationCount": 4, "influentialCitationCount": 0}]
+
+        with mock.patch.object(scholar, "_post_json", fake):
+            got = scholar.stats(["2401.00001", "2401.00002", "2401.00001"])
+            self.assertEqual(got["2401.00001"], {"citations": 12, "influential": 3})
+            self.assertEqual(got["2401.00002"]["citations"], 4)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][1]["ids"], ["ARXIV:2401.00001", "ARXIV:2401.00002"])
+            again = scholar.stats(["2401.00001"])
+        self.assertEqual(again["2401.00001"]["citations"], 12)
+        self.assertEqual(len(calls), 1)  # second call is served from the SQLite cache
+
+    def test_invalid_ids_are_skipped(self):
+        with mock.patch.object(scholar, "_post_json", return_value=[]) as post:
+            scholar.stats(["not-an-id", "2401.00001"])
+        self.assertEqual(post.call_args[0][1]["ids"], ["ARXIV:2401.00001"])
+
+    def test_enrichment_failure_degrades_to_a_warning(self):
+        os.environ["RC_S2_ENRICH"] = "1"
+        cand = [{
+            "id": "2401.00001", "title": "retrieval augmented generation",
+            "abstract": "retrieval augmented generation", "authors": ["A. One"],
+            "published": "2025-01-01", "categories": ["cs.CL"], "primary": "cs.CL",
+            "url": "https://arxiv.org/abs/2401.00001", "pdf": "",
+        }]
+        with mock.patch.object(pipeline.arxiv, "search", return_value=(cand, "arxiv")), \
+                mock.patch.object(scholar, "enrich", side_effect=scholar.ScholarError("down")):
+            events = list(pipeline.run("retrieval-augmented generation", 5))
+        names = [event for event, _ in events]
+        self.assertIn("warning", names)
+        self.assertIn("papers", names)
+        papers = dict(events)["papers"]["papers"]
+        self.assertTrue(papers)
+        self.assertEqual(dict(events)["papers"]["ranker"], "hybrid")  # no influence applied
+
+    def test_enrichment_is_skipped_for_demo_data(self):
+        os.environ["RC_S2_ENRICH"] = "1"
+        with mock.patch.object(scholar, "enrich") as enrich:
+            events = list(pipeline.run("retrieval-augmented generation", 5))
+        enrich.assert_not_called()
+        self.assertEqual(dict(events)["papers"]["source"], "demo")
+
+    def test_influence_breaks_a_tie_only(self):
+        tie = [
+            {"id": "a", "title": "alpha beta", "abstract": "alpha beta"},
+            {"id": "b", "title": "alpha beta", "abstract": "alpha beta"},
+        ]
+        _, order = rank.rank("alpha beta", tie, influence={"b": 10})
+        self.assertEqual(order[0], 1)
+        mixed = [
+            {"id": "a", "title": "retrieval augmented generation", "abstract": "retrieval augmented generation"},
+            {"id": "b", "title": "unrelated topic", "abstract": "unrelated topic"},
+        ]
+        _, order = rank.rank("retrieval augmented generation", mixed, influence={"b": 10000})
+        self.assertEqual(order[0], 0)  # relevance still leads
+
+    def test_trending_flags_recent_top_quartile(self):
+        papers = [
+            {"id": f"p{i}", "citations": c, "published": "2025-01-01"}
+            for i, c in enumerate([1, 2, 3, 100])
+        ]
+        pipeline._mark_trending(papers)
+        self.assertTrue(papers[-1].get("trending"))
+        self.assertFalse(papers[0].get("trending"))
 
 
 if __name__ == "__main__":

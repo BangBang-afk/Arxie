@@ -17,6 +17,7 @@ from .text import clip
 MIN_GAP = 3.0
 CACHE_TTL = 24 * 3600
 FIELDS = "title,year,venue,authors,externalIds,citationCount"
+STATS_FIELDS = "citationCount,influentialCitationCount"
 _lock = threading.Lock()
 _last = 0.0
 
@@ -61,6 +62,77 @@ def _get_json(url: str) -> dict:
             last = e
     detail = " ".join(str(last or "").split())[:120]
     raise ScholarError(f"Semantic Scholar is unavailable ({detail}); continue without the graph")
+
+
+def _post_json(url: str, payload: dict):
+    """One polite JSON POST, retried once on 429/5xx. Tests patch this."""
+    import urllib.error
+    import urllib.request
+
+    headers = {"User-Agent": "arxie/0.1 (open-source; local use)", "Content-Type": "application/json"}
+    if os.environ.get("RC_S2_KEY"):
+        headers["x-api-key"] = os.environ["RC_S2_KEY"]
+    data = json.dumps(payload).encode("utf-8")
+    last: Exception | None = None
+    for _ in range(2):
+        _wait()
+        try:
+            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code not in (429, 500, 502, 503):
+                break
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last = e
+    detail = " ".join(str(last or "").split())[:120]
+    raise ScholarError(f"Semantic Scholar is unavailable ({detail}); continue without citation counts")
+
+
+def enrich_enabled() -> bool:
+    """Citation counts are opt-in: RC_S2_ENRICH=1 adds one short request to each live search."""
+    return os.environ.get("RC_S2_ENRICH") == "1"
+
+
+def stats(ids: list[str]) -> dict[str, dict]:
+    """Citation counts for arXiv ids, cached per paper for 24 h; one batched request for cache misses."""
+    out: dict[str, dict] = {}
+    missing: list[str] = []
+    seen: set[str] = set()
+    for pid in ids:
+        pid = (pid or "").strip()
+        if not arxiv.is_id(pid) or pid in seen:
+            continue
+        seen.add(pid)
+        hit = cache.get(f"s2:stats:{pid}", CACHE_TTL)
+        if hit is not None:
+            out[pid] = hit
+        else:
+            missing.append(pid)
+    if not missing:
+        return out
+    data = _post_json(f"{_base()}/paper/batch?fields={STATS_FIELDS}", {"ids": [f"ARXIV:{p}" for p in missing]})
+    rows = data if isinstance(data, list) else []
+    for pid, row in zip(missing, rows):
+        rec = {
+            "citations": int((row or {}).get("citationCount") or 0),
+            "influential": int((row or {}).get("influentialCitationCount") or 0),
+        }
+        cache.put(f"s2:stats:{pid}", rec, CACHE_TTL)
+        out[pid] = rec
+    return out
+
+
+def enrich(papers: list[dict]) -> int:
+    """Attach citations/influential to papers in place. Returns how many papers got a record."""
+    got = stats([p.get("id", "") for p in papers])
+    for p in papers:
+        rec = got.get(p.get("id", ""))
+        if rec:
+            p["citations"] = rec["citations"]
+            p["influential"] = rec["influential"]
+    return len(got)
 
 
 def graph(paper_id: str, kind: str = "citations", limit: int = 10) -> list[dict]:

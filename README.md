@@ -12,11 +12,15 @@ quick mode. Add a tool-calling model and Arxie plans its own searches instead.
 
 - **arXiv search** with an AND query first, an OR fallback, a recency window, and polite requests
   (≥ 3 s apart, 24 h SQLite cache).
-- **Hybrid ranking** — BM25 + TF-IDF + phrase match, optional embeddings, a relevance floor that drops
-  off-topic results instead of padding the list.
+- **Hybrid ranking** — BM25 + TF-IDF + phrase match, optional embeddings, optional citation counts
+  (`RC_S2_ENRICH=1`), and a relevance floor that drops off-topic results instead of padding the list.
 - **Reading map** — papers clustered by theme, labelled from their titles, filterable from the legend.
 - **Structured summaries** — TL;DR, problem, method, results, why it matters, benchmarks and numbers,
   computed instantly from abstracts; optionally upgraded by an LLM.
+- **Compare and benchmarks** — pick 2–3 papers for a side-by-side Problem/Method/Results table, or
+  browse a benchmark × paper index built from the same summaries.
+- **Search memory** — remembers which papers you have seen for each query and shows how many are new
+  on the next run.
 - **Optional agent** — a tool-calling model decides which searches to run and when it has enough to
   write the brief. Every failure falls back to quick mode.
 - **Exports** — Markdown brief and BibTeX reading list; stars persist locally.
@@ -101,6 +105,7 @@ Environment variables win over a local `.env` (see `.env.example`).
 | `RC_EMBED_KEY` | unset | Bearer token for embeddings |
 | `RC_S2_URL` | `https://api.semanticscholar.org/graph/v1` | Citation graph endpoint override |
 | `RC_S2_KEY` | unset | Semantic Scholar API key (optional) |
+| `RC_S2_ENRICH` | unset | `1` = attach citation counts to live results (one batched request) |
 
 ## API
 
@@ -148,6 +153,9 @@ python tools/smoke_live.py                # live arXiv politeness + cache
   (introduction and results) for a few papers; quick mode stays abstract-only.
 - **One-hop citation graph.** Citations and references are fetched once per paper from Semantic
   Scholar; there is no multi-hop traversal.
+- **Citation counts are opt-in.** `RC_S2_ENRICH=1` adds one batched request per live search. If
+  Semantic Scholar is rate-limited, the search keeps its relevance ranking and shows a warning.
+- **No saved searches yet.** Runs feed the "new since last run" badge, but there is no watchlist.
 - **Demo data is synthetic.** `RC_OFFLINE=1` uses hand-written `[Demo]` papers with ids `9999.*`.
 - **Local single-user app.** No auth or database; progress lives in memory and `localStorage`.
 - Real-model tuning is still manual. The agent's guarantees are tested offline against scripted models.

@@ -7,438 +7,142 @@
 <meta name="description" content="Arxie is a local AI research agent: it searches arXiv, ranks and clusters papers, summarises abstracts and writes a reading brief with a live agent trace and reading map.">
 <title>Arxie — an AI research agent</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231d4ed8'/%3E%3Ccircle cx='16' cy='13' r='5' fill='white'/%3E%3Cpath d='M12 24c1-4 7-4 8 0z' fill='white'/%3E%3C/svg%3E">
-<style>
-  :root {
-    color-scheme: light dark;
-    --bg: #f5f7fb;
-    --panel: #ffffff;
-    --panel-2: #eef1f7;
-    --text: #111827;
-    --muted: #556074;
-    --line: #d9dfeb;
-    --accent: #1d4ed8;
-    --accent-ink: #ffffff;
-    --accent-soft: #e4ebff;
-    --mark: #fde68a;
-    --mark-ink: #3a2a00;
-    --ok: #047857;
-    --bad: #b91c1c;
-    --bad-soft: #fee2e2;
-    --warn: #92400e;
-    --warn-soft: #fef3c7;
-    --radius: 14px;
-    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 28px rgba(16, 24, 40, .06);
-    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b0f16;
-      --panel: #141a24;
-      --panel-2: #1b2330;
-      --text: #e8edf6;
-      --muted: #9aa7ba;
-      --line: #26303f;
-      --accent: #7cb0ff;
-      --accent-ink: #06101f;
-      --accent-soft: #1b2a44;
-      --mark: #fbbf24;
-      --mark-ink: #2b1d00;
-      --ok: #34d399;
-      --bad: #f87171;
-      --bad-soft: #3b1a1c;
-      --warn: #fbbf24;
-      --warn-soft: #3a2c10;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 30px rgba(0, 0, 0, .3);
-    }
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 15px/1.55 var(--font);
-    -webkit-font-smoothing: antialiased;
-  }
-  h1, h2, h3 { line-height: 1.2; }
-  a { color: var(--accent); }
-  button, input, select { font: inherit; color: inherit; }
-  .sr {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-  }
-  .skip {
-    position: fixed; top: 8px; left: 8px; z-index: 50; padding: 10px 14px;
-    background: var(--accent); color: var(--accent-ink); border-radius: 10px;
-    transform: translateY(-150%);
-  }
-  .skip:focus { transform: none; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-
-  .top {
-    max-width: 1260px; margin: 0 auto; padding: 22px 24px 6px;
-    display: flex; gap: 22px; align-items: flex-end; flex-wrap: wrap;
-  }
-  .brand { flex: 1 1 320px; }
-  .brand h1 { margin: 0 0 2px; font-size: 24px; letter-spacing: -.02em; }
-  .brand .tagline { margin: 0; color: var(--muted); font-size: 13.5px; }
-  .dotmark {
-    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-    background: var(--accent); margin-right: 8px; vertical-align: 2px;
-  }
-  #searchForm {
-    flex: 1 1 560px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 10px; box-shadow: var(--shadow);
-  }
-  #q { flex: 1 1 260px; min-width: 0; }
-  .field {
-    height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
-    background: var(--bg); color: var(--text); min-width: 0;
-  }
-  .field:focus { border-color: var(--accent); }
-  .btn {
-    height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--panel); color: var(--text); cursor: pointer; font-weight: 600;
-    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-  }
-  .btn:hover { border-color: var(--accent); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .btn.primary:hover { filter: brightness(1.05); }
-  .btn.small { height: 32px; padding: 0 10px; font-size: 12.5px; font-weight: 600; }
-  .cats { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .cats summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 2px; }
-  .cats label { font-size: 13px; color: var(--muted); }
-  .cats .field { height: 34px; flex: 1 1 200px; }
-  .hint { color: var(--muted); font-size: 12px; }
-
-  .banners { max-width: 1260px; margin: 10px auto 0; padding: 0 24px; display: grid; gap: 8px; }
-  .banner {
-    border-radius: 12px; padding: 10px 14px; font-size: 14px; display: flex;
-    gap: 12px; align-items: center; justify-content: space-between; border: 1px solid transparent;
-  }
-  .banner.demo { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
-  .banner.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
-  .banner.error { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
-  .banner b { font-weight: 700; }
-  .banner button {
-    border: 0; background: transparent; color: inherit; cursor: pointer;
-    font-size: 18px; line-height: 1; padding: 4px 6px; border-radius: 6px;
-  }
-
-  .statusbar {
-    max-width: 1260px; margin: 14px auto 0; padding: 0 24px;
-    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px;
-  }
-  .badge {
-    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
-    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
-    font-size: 11.5px; font-weight: 600; letter-spacing: .01em; text-transform: lowercase;
-  }
-  .badge.agent { color: var(--accent); border-color: var(--accent); }
-  .sep { opacity: .5; }
-
-  .layout {
-    max-width: 1260px; margin: 14px auto 0; padding: 0 24px 48px;
-    display: grid; grid-template-columns: minmax(0, 1fr) 392px; gap: 24px; align-items: start;
-  }
-  .col-results { min-width: 0; }
-  .col-map { display: grid; gap: 14px; position: sticky; top: 14px; }
-
-  .panel, .card, .map-card {
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-  }
-  .panel { padding: 14px 16px; }
-  .map-card { padding: 14px; }
-  .map-card h2, .panel h2 { margin: 0; font-size: 15px; }
-  .map-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-  .muted { color: var(--muted); }
-  .small { font-size: 12.5px; }
-
-  #trace { margin: 0 0 14px; padding: 0; }
-  #trace > summary {
-    list-style: none; cursor: pointer; padding: 12px 16px; display: flex; align-items: center; gap: 10px;
-    font-weight: 650; font-size: 14px; border-radius: var(--radius);
-  }
-  #trace > summary::-webkit-details-marker { display: none; }
-  #trace > summary .chev { margin-left: auto; color: var(--muted); transition: transform .15s; }
-  #trace[open] > summary .chev { transform: rotate(180deg); }
-  #traceList { list-style: none; margin: 0; padding: 0 16px 14px; display: grid; gap: 2px; }
-  .step { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px dashed var(--line); font-size: 13.5px; }
-  .step:first-child { border-top: 0; }
-  .step-ico { width: 22px; text-align: center; flex: none; }
-  .step-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-  .step-note { color: var(--muted); font-size: 12.5px; }
-  .step.think .step-label { font-style: italic; color: var(--muted); }
-  .step-state { flex: none; width: 18px; text-align: right; font-weight: 700; }
-  .step.ok .step-state { color: var(--ok); }
-  .step.error .step-state, .step.error .step-note { color: var(--bad); }
-  .spin {
-    display: inline-block; width: 13px; height: 13px; border-radius: 50%;
-    border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  .brief { margin: 0 0 18px; border-left: 4px solid var(--accent); }
-  .brief h2 { margin-bottom: 6px; }
-  .brief .overview { margin: 0 0 12px; }
-  .brief-sec { margin-top: 12px; }
-  .brief-sec h3 {
-    margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
-  }
-  .brief ul { margin: 0; padding-left: 20px; }
-  .brief li { margin: 3px 0; }
-  .brief .order { margin: 0; padding-left: 22px; }
-  .brief .order a { text-decoration: none; }
-  .brief .order a:hover { text-decoration: underline; }
-
-  .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-  .card { padding: 16px; position: relative; }
-  .card[hidden] { display: none; }
-  .card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
-  .card.flash { animation: flash 1.4s ease-out; }
-  @keyframes flash {
-    0% { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
-    100% { box-shadow: var(--shadow); }
-  }
-  .card-head { display: flex; gap: 12px; align-items: flex-start; }
-  .rank {
-    flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
-    background: var(--panel-2); color: var(--muted); font-weight: 700; font-size: 13px; margin-top: 2px;
-  }
-  .card-main { flex: 1 1 auto; min-width: 0; }
-  .title { font-size: 16.5px; font-weight: 700; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
-  .title:hover { color: var(--accent); text-decoration: underline; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
-  .cat {
-    padding: 1px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line);
-    color: var(--muted); font-size: 11.5px;
-  }
-  .card-actions { flex: none; display: flex; gap: 2px; }
-  .star {
-    width: 40px; height: 40px; border: 0; background: transparent; color: var(--muted);
-    font-size: 21px; cursor: pointer; border-radius: 10px; line-height: 1;
-  }
-  .star:hover { background: var(--panel-2); color: var(--accent); }
-  .star[aria-pressed="true"] { color: var(--accent); }
-
-  .score-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; }
-  .score-bar { flex: 1 1 auto; height: 5px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
-  .score-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-  .score-num { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-  .weak {
-    flex: none; font-size: 10.5px; font-weight: 700; color: var(--warn);
-    border: 1px dashed var(--warn); border-radius: 999px; padding: 1px 7px;
-  }
-  .unverified { margin: 6px 0 0; font-size: 11.5px; color: var(--warn); }
-
-  .summary { margin-top: 8px; }
-  .sum-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
-  .sum-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-  .mode-tag {
-    font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
-    border: 1px solid var(--line); color: var(--muted); text-transform: lowercase;
-  }
-  .mode-tag.ai { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-  .tldr { margin: 2px 0 8px; }
-  mark { background: var(--mark); color: var(--mark-ink); border-radius: 3px; padding: 0 2px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-  .chip, .chips > span {
-    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600;
-    padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
-  }
-  .chips .bench { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); background: transparent; }
-  .chips .fig { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); color: var(--ok); background: transparent; }
-
-  .detail { margin-top: 4px; }
-  .detail > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 0; }
-  .sections { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin: 8px 0 0; font-size: 13.5px; }
-  .sections dt { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
-  .sections dd { margin: 0; }
-  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-
-  .map-card canvas {
-    display: block; width: 100%; height: clamp(280px, 38vh, 390px);
-    background: var(--panel-2); border-radius: 12px; cursor: crosshair; touch-action: manipulation;
-  }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .legend .chip { cursor: pointer; height: 26px; }
-  .legend .chip:hover { border-color: var(--accent); }
-  .legend .chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
-  .sw { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-
-  .hint-line {
-    margin: 12px 0 0; padding: 9px 12px; border: 1px dashed var(--line); border-radius: 10px;
-    color: var(--muted); font-size: 13px;
-  }
-  .lib-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-
-  #skeleton { display: grid; gap: 14px; }
-  .skel {
-    height: 168px; border-radius: var(--radius); border: 1px solid var(--line);
-    background: linear-gradient(100deg, var(--panel) 30%, var(--panel-2) 50%, var(--panel) 70%);
-    background-size: 220% 100%; animation: shimmer 1.2s linear infinite;
-  }
-  @keyframes shimmer { to { background-position: -220% 0; } }
-
-  .empty { text-align: center; color: var(--muted); padding: 44px 16px; }
-  .empty b { color: var(--text); }
-
-  #tooltip {
-    position: fixed; z-index: 40; pointer-events: none; max-width: 260px;
-    background: var(--text); color: var(--bg); padding: 6px 9px; border-radius: 8px;
-    font-size: 12px; line-height: 1.35; box-shadow: var(--shadow);
-  }
-
-  footer { max-width: 1260px; margin: 0 auto; padding: 0 24px 36px; color: var(--muted); font-size: 12.5px; }
-
-  @media (max-width: 980px) {
-    .layout { grid-template-columns: minmax(0, 1fr); }
-    .col-map { position: static; order: -1; }
-    .map-card canvas { height: 300px; }
-  }
-  @media (max-width: 560px) {
-    .top { padding: 16px 14px 4px; }
-    .banners, .statusbar, .layout, footer { padding-left: 14px; padding-right: 14px; }
-    .layout { padding-bottom: 32px; }
-    .sections { grid-template-columns: 1fr; gap: 2px 0; }
-    .sections dt { margin-top: 6px; }
-    .title { font-size: 15.5px; }
-    .card { padding: 14px; }
-    .brand h1 { font-size: 21px; }
-    .col-map { gap: 12px; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-  }
-</style>
+<style>:root{color-scheme: light dark;--bg: #f5f7fb;--panel: #ffffff;--panel-2: #eef1f7;--text: #111827;--muted: #556074;--line: #d9dfeb;--accent: #1d4ed8;--accent-ink: #ffffff;--accent-soft: #e4ebff;--mark: #fde68a;--mark-ink: #3a2a00;--ok: #047857;--bad: #b91c1c;--bad-soft: #fee2e2;--warn: #92400e;--warn-soft: #fef3c7;--radius: 14px;--shadow: 0 1px 2px rgba(16,24,40,.05),0 10px 28px rgba(16,24,40,.06);--font: ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}@media (prefers-color-scheme: dark){:root{--bg: #0b0f16;--panel: #141a24;--panel-2: #1b2330;--text: #e8edf6;--muted: #9aa7ba;--line: #26303f;--accent: #7cb0ff;--accent-ink: #06101f;--accent-soft: #1b2a44;--mark: #fbbf24;--mark-ink: #2b1d00;--ok: #34d399;--bad: #f87171;--bad-soft: #3b1a1c;--warn: #fbbf24;--warn-soft: #3a2c10;--shadow: 0 1px 2px rgba(0,0,0,.35),0 12px 30px rgba(0,0,0,.3)}}*{box-sizing: border-box}[hidden]{display: none !important}html{scroll-behavior: smooth}body{margin: 0;background: var(--bg);color: var(--text);font: 15px/1.55 var(--font);-webkit-font-smoothing: antialiased}h1,h2,h3{line-height: 1.2}a{color: var(--accent)}button,input,select{font: inherit;color: inherit}.sr{position: absolute;width: 1px;height: 1px;padding: 0;margin: -1px;overflow: hidden;clip: rect(0 0 0 0);white-space: nowrap;border: 0}.skip{position: fixed;top: 8px;left: 8px;z-index: 50;padding: 10px 14px;background: var(--accent);color: var(--accent-ink);border-radius: 10px;transform: translateY(-150%)}.skip:focus{transform: none}:focus-visible{outline: 3px solid var(--accent);outline-offset: 2px}.top{max-width: 1260px;margin: 0 auto;padding: 22px 24px 6px;display: flex;gap: 22px;align-items: flex-end;flex-wrap: wrap}.brand{flex: 1 1 320px}.brand h1{margin: 0 0 2px;font-size: 24px;letter-spacing: -.02em}.brand .tagline{margin: 0;color: var(--muted);font-size: 13.5px}.dotmark{display: inline-block;width: 10px;height: 10px;border-radius: 50%;background: var(--accent);margin-right: 8px;vertical-align: 2px}#searchForm{flex: 1 1 560px;display: flex;gap: 8px;flex-wrap: wrap;align-items: center;background: var(--panel);border: 1px solid var(--line);border-radius: var(--radius);padding: 10px;box-shadow: var(--shadow)}#q{flex: 1 1 260px;min-width: 0}.field{height: 40px;padding: 0 12px;border: 1px solid var(--line);border-radius: 10px;background: var(--bg);color: var(--text);min-width: 0}.field:focus{border-color: var(--accent)}.btn{height: 40px;padding: 0 16px;border-radius: 10px;border: 1px solid var(--line);background: var(--panel);color: var(--text);cursor: pointer;font-weight: 600;display: inline-flex;align-items: center;gap: 6px;text-decoration: none}.btn:hover{border-color: var(--accent)}.btn.primary{background: var(--accent);border-color: var(--accent);color: var(--accent-ink)}.btn.primary:hover{filter: brightness(1.05)}.btn.small{height: 32px;padding: 0 10px;font-size: 12.5px;font-weight: 600}.cats{flex: 1 1 100%;display: flex;flex-wrap: wrap;gap: 8px;align-items: center}.cats summary{cursor: pointer;color: var(--muted);font-size: 13px;padding: 4px 2px}.cats label{font-size: 13px;color: var(--muted)}.cats .field{height: 34px;flex: 1 1 200px}.hint{color: var(--muted);font-size: 12px}.banners{max-width: 1260px;margin: 10px auto 0;padding: 0 24px;display: grid;gap: 8px}.banner{border-radius: 12px;padding: 10px 14px;font-size: 14px;display: flex;gap: 12px;align-items: center;justify-content: space-between;border: 1px solid transparent}.banner.demo{background: var(--accent-soft);border-color: var(--accent);color: var(--text)}.banner.warn{background: var(--warn-soft);border-color: var(--warn);color: var(--warn)}.banner.error{background: var(--bad-soft);border-color: var(--bad);color: var(--bad)}.banner b{font-weight: 700}.banner button{border: 0;background: transparent;color: inherit;cursor: pointer;font-size: 18px;line-height: 1;padding: 4px 6px;border-radius: 6px}.statusbar{max-width: 1260px;margin: 14px auto 0;padding: 0 24px;display: flex;flex-wrap: wrap;align-items: center;gap: 8px;color: var(--muted);font-size: 13.5px}.badge{display: inline-flex;align-items: center;gap: 5px;padding: 3px 9px;border-radius: 999px;border: 1px solid var(--line);background: var(--panel);color: var(--muted);font-size: 11.5px;font-weight: 600;letter-spacing: .01em;text-transform: lowercase}.badge.agent{color: var(--accent);border-color: var(--accent)}.sep{opacity: .5}.layout{max-width: 1260px;margin: 14px auto 0;padding: 0 24px 48px;display: grid;grid-template-columns: minmax(0,1fr) 392px;gap: 24px;align-items: start}.col-results{min-width: 0}.col-map{display: grid;gap: 14px;position: sticky;top: 14px}.panel,.card,.map-card{background: var(--panel);border: 1px solid var(--line);border-radius: var(--radius);box-shadow: var(--shadow)}.panel{padding: 14px 16px}.map-card{padding: 14px}.map-card h2,.panel h2{margin: 0;font-size: 15px}.map-head{display: flex;justify-content: space-between;align-items: baseline;gap: 8px;margin-bottom: 4px}.muted{color: var(--muted)}.small{font-size: 12.5px}#trace{margin: 0 0 14px;padding: 0}#trace > summary{list-style: none;cursor: pointer;padding: 12px 16px;display: flex;align-items: center;gap: 10px;font-weight: 650;font-size: 14px;border-radius: var(--radius)}#trace > summary::-webkit-details-marker{display: none}#trace > summary .chev{margin-left: auto;color: var(--muted);transition: transform .15s}#trace[open] > summary .chev{transform: rotate(180deg)}#traceList{list-style: none;margin: 0;padding: 0 16px 14px;display: grid;gap: 2px}.step{display: flex;gap: 10px;align-items: baseline;padding: 7px 0;border-top: 1px dashed var(--line);font-size: 13.5px}.step:first-child{border-top: 0}.step-ico{width: 22px;text-align: center;flex: none}.step-label{flex: 1 1 auto;min-width: 0;overflow-wrap: anywhere}.step-note{color: var(--muted);font-size: 12.5px}.step.think .step-label{font-style: italic;color: var(--muted)}.step-state{flex: none;width: 18px;text-align: right;font-weight: 700}.step.ok .step-state{color: var(--ok)}.step.error .step-state,.step.error .step-note{color: var(--bad)}.spin{display: inline-block;width: 13px;height: 13px;border-radius: 50%;border: 2px solid var(--line);border-top-color: var(--accent);animation: spin .8s linear infinite}@keyframes spin{to{transform: rotate(360deg)}}.brief{margin: 0 0 18px;border-left: 4px solid var(--accent)}.brief h2{margin-bottom: 6px}.brief .overview{margin: 0 0 12px}.brief-sec{margin-top: 12px}.brief-sec h3{margin: 0 0 4px;font-size: 12px;text-transform: uppercase;letter-spacing: .07em;color: var(--muted)}.brief ul{margin: 0;padding-left: 20px}.brief li{margin: 3px 0}.brief .order{margin: 0;padding-left: 22px}.brief .order a{text-decoration: none}.brief .order a:hover{text-decoration: underline}.cards{list-style: none;margin: 0;padding: 0;display: grid;gap: 14px}.card{padding: 16px;position: relative}.card[hidden]{display: none}.card:hover{border-color: color-mix(in srgb,var(--accent) 40%,var(--line))}.card.flash{animation: flash 1.4s ease-out}@keyframes flash{0%{box-shadow: 0 0 0 3px var(--accent),var(--shadow)}100%{box-shadow: var(--shadow)}}.card-head{display: flex;gap: 12px;align-items: flex-start}.rank{flex: none;width: 30px;height: 30px;border-radius: 50%;display: grid;place-items: center;background: var(--panel-2);color: var(--muted);font-weight: 700;font-size: 13px;margin-top: 2px}.card-main{flex: 1 1 auto;min-width: 0}.title{font-size: 16.5px;font-weight: 700;color: var(--text);text-decoration: none;overflow-wrap: anywhere}.title:hover{color: var(--accent);text-decoration: underline}.meta{display: flex;flex-wrap: wrap;gap: 6px;align-items: center;margin-top: 5px;color: var(--muted);font-size: 12.5px}.cat{padding: 1px 7px;border-radius: 999px;background: var(--panel-2);border: 1px solid var(--line);color: var(--muted);font-size: 11.5px}.card-actions{flex: none;display: flex;gap: 2px}.star{width: 40px;height: 40px;border: 0;background: transparent;color: var(--muted);font-size: 21px;cursor: pointer;border-radius: 10px;line-height: 1}.star:hover{background: var(--panel-2);color: var(--accent)}.star[aria-pressed="true"]{color: var(--accent)}.score-row{display: flex;align-items: center;gap: 10px;margin: 10px 0 2px}.score-bar{flex: 1 1 auto;height: 5px;border-radius: 999px;background: var(--panel-2);overflow: hidden}.score-bar > span{display: block;height: 100%;background: var(--accent);border-radius: 999px}.score-num{flex: none;color: var(--muted);font-size: 11.5px;font-variant-numeric: tabular-nums}.weak{flex: none;font-size: 10.5px;font-weight: 700;color: var(--warn);border: 1px dashed var(--warn);border-radius: 999px;padding: 1px 7px}.unverified{margin: 6px 0 0;font-size: 11.5px;color: var(--warn)}.summary{margin-top: 8px}.sum-head{display: flex;align-items: center;gap: 8px;margin-bottom: 2px}.sum-label{font-size: 11px;letter-spacing: .08em;text-transform: uppercase;color: var(--muted);font-weight: 700}.mode-tag{font-size: 10.5px;font-weight: 700;padding: 1px 7px;border-radius: 999px;border: 1px solid var(--line);color: var(--muted);text-transform: lowercase}.mode-tag.ai{color: var(--accent);border-color: var(--accent);background: var(--accent-soft)}.tldr{margin: 2px 0 8px}mark{background: var(--mark);color: var(--mark-ink);border-radius: 3px;padding: 0 2px}.chips{display: flex;flex-wrap: wrap;gap: 6px;margin: 0 0 8px}.chip,.chips > span{display: inline-flex;align-items: center;gap: 6px;font-size: 11.5px;font-weight: 600;padding: 2px 8px;border-radius: 999px;border: 1px solid var(--line);background: var(--panel-2);color: var(--muted)}.chips .bench{border-color: color-mix(in srgb,var(--accent) 35%,var(--line));color: var(--accent);background: transparent}.chips .fig{border-color: color-mix(in srgb,var(--ok) 45%,var(--line));color: var(--ok);background: transparent}.detail{margin-top: 4px}.detail > summary{cursor: pointer;color: var(--accent);font-size: 13px;font-weight: 600;padding: 4px 0}.sections{display: grid;grid-template-columns: 110px 1fr;gap: 6px 12px;margin: 8px 0 0;font-size: 13.5px}.sections dt{color: var(--muted);font-weight: 700;font-size: 12px;text-transform: uppercase;letter-spacing: .04em;padding-top: 2px}.sections dd{margin: 0}.links{display: flex;flex-wrap: wrap;gap: 8px;margin-top: 12px;padding-top: 10px;border-top: 1px solid var(--line)}.map-card canvas{display: block;width: 100%;height: clamp(280px,38vh,390px);background: var(--panel-2);border-radius: 12px;cursor: crosshair;touch-action: manipulation}.legend{display: flex;flex-wrap: wrap;gap: 6px;margin-top: 10px}.legend .chip{cursor: pointer;height: 26px}.legend .chip:hover{border-color: var(--accent)}.legend .chip[aria-pressed="false"]{opacity: .45;text-decoration: line-through}.sw{width: 9px;height: 9px;border-radius: 50%;flex: none}.hint-line{margin: 12px 0 0;padding: 9px 12px;border: 1px dashed var(--line);border-radius: 10px;color: var(--muted);font-size: 13px}.lib-actions{display: flex;flex-wrap: wrap;gap: 8px;margin-top: 10px}.cmp-wrap,.bench-wrap{overflow-x: auto;margin-top: 8px}.cmp-wrap table,.bench-wrap table{border-collapse: collapse;width: 100%;font-size: 13px}.cmp-wrap th,.cmp-wrap td,.bench-wrap th,.bench-wrap td{border-top: 1px solid var(--line);padding: 6px 7px;text-align: left;vertical-align: top}.cmp-wrap thead th,.bench-wrap thead th{border-top: 0;color: var(--muted);font-size: 11px;text-transform: uppercase;letter-spacing: .05em}.cmp-wrap tbody th{width: 98px}.cmp-wrap td{min-width: 130px}.bench-wrap td.num{text-align: right;white-space: nowrap}.rank-link{border: 0;background: var(--panel-2);color: var(--accent);border-radius: 6px;padding: 1px 6px;cursor: pointer;font: inherit;font-size: 11.5px;font-weight: 700}.rank-link:hover{outline: 1px solid var(--accent)}#skeleton{display: grid;gap: 14px}.skel{height: 168px;border-radius: var(--radius);border: 1px solid var(--line);background: linear-gradient(100deg,var(--panel) 30%,var(--panel-2) 50%,var(--panel) 70%);background-size: 220% 100%;animation: shimmer 1.2s linear infinite}@keyframes shimmer{to{background-position: -220% 0}}.empty{text-align: center;color: var(--muted);padding: 44px 16px}.empty b{color: var(--text)}#tooltip{position: fixed;z-index: 40;pointer-events: none;max-width: 260px;background: var(--text);color: var(--bg);padding: 6px 9px;border-radius: 8px;font-size: 12px;line-height: 1.35;box-shadow: var(--shadow)}footer{max-width: 1260px;margin: 0 auto;padding: 0 24px 36px;color: var(--muted);font-size: 12.5px}@media (max-width: 980px){.layout{grid-template-columns: minmax(0,1fr)}.col-map{position: static;order: -1}.map-card canvas{height: 300px}}@media (max-width: 560px){.top{padding: 16px 14px 4px}.banners,.statusbar,.layout,footer{padding-left: 14px;padding-right: 14px}.layout{padding-bottom: 32px}.sections{grid-template-columns: 1fr;gap: 2px 0}.sections dt{margin-top: 6px}.title{font-size: 15.5px}.card{padding: 14px}.brand h1{font-size: 21px}.col-map{gap: 12px}}@media (prefers-reduced-motion: reduce){html{scroll-behavior: auto}*,*::before,*::after{animation-duration: .001ms !important;animation-iteration-count: 1 !important;transition-duration: .001ms !important}}</style>
 </head>
 <body>
 <a class="skip" href="#results">Skip to results</a>
 
 <header class="top">
-  <div class="brand">
-    <h1><span class="dotmark" aria-hidden="true"></span>Arxie</h1>
-    <p class="tagline">An agent that searches arXiv, ranks papers, maps the landscape and writes a brief.</p>
-  </div>
-  <form id="searchForm" role="search" novalidate>
-    <label class="sr" for="q">Research topic</label>
-    <input class="field" id="q" name="q" type="search" placeholder="e.g. retrieval-augmented generation"
-           autocomplete="off" minlength="2" maxlength="200" autofocus>
-    <label class="sr" for="n">Number of papers</label>
-    <select class="field" id="n" name="n">
-      <option value="10">10 papers</option>
-      <option value="15" selected>15 papers</option>
-      <option value="25">25 papers</option>
-      <option value="40">40 papers</option>
-    </select>
-    <button class="btn primary" type="submit" id="go">Search</button>
-    <details class="cats">
-      <summary>Filters</summary>
-      <label for="cats">arXiv categories <span class="hint">optional, e.g. cs.LG, cs.CL</span></label>
-      <input class="field" id="cats" name="cats" type="text" placeholder="cs.LG, cs.CL" autocomplete="off" maxlength="80">
-      <label for="since">Recency <span class="hint">optional</span></label>
-      <select class="field" id="since" name="since">
-        <option value="0" selected>Any time</option>
-        <option value="3">Last 3 months</option>
-        <option value="6">Last 6 months</option>
-        <option value="12">Last 12 months</option>
-        <option value="24">Last 2 years</option>
-        <option value="60">Last 5 years</option>
-      </select>
-    </details>
-  </form>
+<div class="brand">
+<h1><span class="dotmark" aria-hidden="true"></span>Arxie</h1>
+<p class="tagline">An agent that searches arXiv, ranks papers, maps the landscape and writes a brief.</p>
+</div>
+<form id="searchForm" role="search" novalidate>
+<label class="sr" for="q">Research topic</label>
+<input class="field" id="q" name="q" type="search" placeholder="e.g. retrieval-augmented generation"
+autocomplete="off" minlength="2" maxlength="200" autofocus>
+<label class="sr" for="n">Number of papers</label>
+<select class="field" id="n" name="n">
+<option value="10">10 papers</option>
+<option value="15" selected>15 papers</option>
+<option value="25">25 papers</option>
+<option value="40">40 papers</option>
+</select>
+<button class="btn primary" type="submit" id="go">Search</button>
+<details class="cats">
+<summary>Filters</summary>
+<label for="cats">arXiv categories <span class="hint">optional, e.g. cs.LG, cs.CL</span></label>
+<input class="field" id="cats" name="cats" type="text" placeholder="cs.LG, cs.CL" autocomplete="off" maxlength="80">
+<label for="since">Recency <span class="hint">optional</span></label>
+<select class="field" id="since" name="since">
+<option value="0" selected>Any time</option>
+<option value="3">Last 3 months</option>
+<option value="6">Last 6 months</option>
+<option value="12">Last 12 months</option>
+<option value="24">Last 2 years</option>
+<option value="60">Last 5 years</option>
+</select>
+</details>
+</form>
 </header>
 
 <div class="banners">
-  <div id="alert" class="banner error" role="alert" hidden>
-    <span id="alertMsg"></span>
-    <button type="button" id="alertClose" aria-label="Dismiss error">×</button>
-  </div>
-  <div id="warn" class="banner warn" role="status" hidden>
-    <span id="warnMsg"></span>
-    <button type="button" id="warnClose" aria-label="Dismiss warning">×</button>
-  </div>
-  <div id="demoBanner" class="banner demo" hidden>
-    <span><b>Demo data (offline)</b> — synthetic <code>[Demo]</code> papers for testing. Not real literature.</span>
-  </div>
+<div id="alert" class="banner error" role="alert" hidden>
+<span id="alertMsg"></span>
+<button type="button" id="alertClose" aria-label="Dismiss error">×</button>
+</div>
+<div id="warn" class="banner warn" role="status" hidden>
+<span id="warnMsg"></span>
+<button type="button" id="warnClose" aria-label="Dismiss warning">×</button>
+</div>
+<div id="demoBanner" class="banner demo" hidden>
+<span><b>Demo data (offline)</b> — synthetic <code>[Demo]</code> papers for testing. Not real literature.</span>
+</div>
 </div>
 
 <div id="statusbar" class="statusbar" aria-live="polite" hidden>
-  <span id="stCount"></span>
-  <span class="sep" aria-hidden="true">·</span>
-  <span id="stSource"></span>
-  <span class="sep" aria-hidden="true">·</span>
-  <span id="stTime"></span>
-  <span id="stRank" class="badge"></span>
-  <span id="stSumm" class="badge"></span>
-  <span id="stMode" class="badge"></span>
+<span id="stCount"></span>
+<span class="sep" aria-hidden="true">·</span>
+<span id="stSource"></span>
+<span class="sep" aria-hidden="true">·</span>
+<span id="stTime"></span>
+<span id="stRank" class="badge"></span>
+<span id="stSumm" class="badge"></span>
+<span id="stMode" class="badge"></span>
+<span id="stNew" class="badge" hidden></span>
 </div>
 
 <main class="layout" id="main">
-  <div class="col-results">
-    <details id="trace" hidden>
-      <summary>
-        <span>Agent trace</span>
-        <span id="modeBadge" class="badge agent">Agent</span>
-        <span class="chev" aria-hidden="true">▾</span>
-      </summary>
-      <ol id="traceList"></ol>
-    </details>
+<div class="col-results">
+<details id="trace" hidden>
+<summary>
+<span>Agent trace</span>
+<span id="modeBadge" class="badge agent">Agent</span>
+<span class="chev" aria-hidden="true">▾</span>
+</summary>
+<ol id="traceList"></ol>
+</details>
 
-    <section id="report" class="panel brief" aria-live="polite" hidden></section>
+<section id="report" class="panel brief" aria-live="polite" hidden></section>
 
-    <div id="skeleton" hidden aria-hidden="true">
-      <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
-    </div>
+<section id="compare" class="panel brief" aria-label="Compare selected papers" hidden></section>
 
-    <p id="progress" class="hint-line" aria-live="polite" hidden></p>
-    <p id="llmHint" class="hint-line" hidden>Set <code>RC_LLM_URL</code> to get consensus &amp; tensions.</p>
-    <p id="empty" class="empty" hidden><b>No papers.</b> Try a different topic or clear the category filter.</p>
+<div id="skeleton" hidden aria-hidden="true">
+<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+</div>
 
-    <ol id="results" class="cards" aria-label="Ranked papers"></ol>
-  </div>
+<p id="progress" class="hint-line" aria-live="polite" hidden></p>
+<p id="llmHint" class="hint-line" hidden>Set <code>RC_LLM_URL</code> to get consensus &amp; tensions.</p>
+<p id="empty" class="empty" hidden><b>No papers.</b> Try a different topic or clear the category filter.</p>
 
-  <aside class="col-map">
-    <section class="map-card">
-      <div class="map-head">
-        <h2>Reading map</h2>
-        <span class="muted small" id="mapHint">themes × relevance</span>
-      </div>
-      <canvas id="map" role="img" tabindex="0" aria-label="Clustered map of the papers. The paper list below carries the same information. Use the arrow keys to step through papers and Enter to open one."></canvas>
-      <div id="legend" class="legend" aria-label="Theme filter"></div>
-      <p id="mapA11y" class="sr" aria-live="polite"></p>
-      <p class="muted small" style="margin:10px 0 0">Colour = theme · size = relevance · hover to inspect · click to jump to a card.</p>
-    </section>
+<ol id="results" class="cards" aria-label="Ranked papers"></ol>
+</div>
 
-    <section id="library" class="panel" hidden>
-      <div class="map-head">
-        <h2>Reading list</h2>
-        <span id="libCount" class="muted small"></span>
-      </div>
-      <div class="lib-actions">
-        <button class="btn small" type="button" id="mdBtn">Export Markdown</button>
-        <button class="btn small" type="button" id="bibBtn">Export BibTeX</button>
-        <button class="btn small" type="button" id="jsonBtn">Export JSON</button>
-      </div>
-      <p class="muted small" style="margin:10px 0 0">Star papers with ☆. Exports use starred papers if you have any, otherwise all results.</p>
-    </section>
-  </aside>
+<aside class="col-map">
+<section class="map-card">
+<div class="map-head">
+<h2>Reading map</h2>
+<span class="muted small" id="mapHint">themes × relevance</span>
+</div>
+<canvas id="map" role="img" tabindex="0" aria-label="Clustered map of the papers. The paper list below carries the same information. Use the arrow keys to step through papers and Enter to open one."></canvas>
+<div id="legend" class="legend" aria-label="Theme filter"></div>
+<p id="mapA11y" class="sr" aria-live="polite"></p>
+<p class="muted small" style="margin:10px 0 0">Colour = theme · size = relevance · hover to inspect · click to jump to a card.</p>
+</section>
+
+<section id="library" class="panel" hidden>
+<div class="map-head">
+<h2>Reading list</h2>
+<span id="libCount" class="muted small"></span>
+</div>
+<div class="lib-actions">
+<button class="btn small" type="button" id="mdBtn">Export Markdown</button>
+<button class="btn small" type="button" id="bibBtn">Export BibTeX</button>
+<button class="btn small" type="button" id="jsonBtn">Export JSON</button>
+</div>
+<p class="muted small" style="margin:10px 0 0">Star papers with ☆. Exports use starred papers if you have any, otherwise all results.</p>
+</section>
+
+<section id="benchmarks" class="panel" aria-label="Benchmarks extracted from abstracts" hidden>
+<div class="map-head">
+<h2>Benchmarks</h2>
+<span id="benchCount" class="muted small"></span>
+</div>
+<div id="benchTable" class="bench-wrap"></div>
+</section>
+</aside>
 </main>
 
 <footer>
-  Summaries use <strong>abstracts only</strong> — full text is the obvious next step. Instant summaries are extracted by
-  heuristics; AI summaries stream in when a model is configured. Demo papers are synthetic. arXiv etiquette:
-  one request every 3&nbsp;s, 24&nbsp;h cache.
+Summaries use <strong>abstracts only</strong> — full text is the obvious next step. Instant summaries are extracted by
+heuristics; AI summaries stream in when a model is configured. Demo papers are synthetic. arXiv etiquette:
+one request every 3&nbsp;s, 24&nbsp;h cache.
 </footer>
 
 <div id="tooltip" hidden aria-hidden="true"></div>
 <noscript><p style="padding:20px">Arxie needs JavaScript for the live agent trace and reading map.</p></noscript>
 
-<script>
-'use strict';
+<script>'use strict';
 (function () {
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -449,7 +153,6 @@
     return n;
   };
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   var PALETTE = {
     light: ['#1d4ed8', '#b91c1c', '#047857', '#b45309', '#6d28d9', '#0e7490', '#be185d', '#4d7c0f', '#a21caf'],
     dark: ['#7cb0ff', '#f87171', '#34d399', '#fbbf24', '#c4b5fd', '#22d3ee', '#f9a8d4', '#bef264', '#e879f9']
@@ -468,7 +171,17 @@
   }
   function t(v) { return v == null ? '' : String(v); }
   function fmtSeconds(ms) { return (Math.max(0, ms) / 1000).toFixed(ms < 1000 ? 2 : 1) + ' s'; }
-
+  function safeUrl(u) {
+    u = t(u).trim();
+    return /^https?:\/\//i.test(u) ? u : '';
+  }
+  function button(cls, text, fn, title) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    if (title) b.title = title;
+    if (fn) b.addEventListener('click', fn);
+    return b;
+  }
   var NUM_RE = /[+\-]?\d+(?:\.\d+)?\s?(?:%|x\b|×|points?\b|pp\b|percentage points?)?/gi;
   function fillMarks(node, text) {
     node.replaceChildren();
@@ -484,14 +197,13 @@
     }
     if (last < text.length) node.append(document.createTextNode(text.slice(last)));
   }
-
   var S = {
     es: null, papers: [], byId: new Map(), clusters: [], hidden: new Set(),
     summary: new Map(), star: new Set(), trace: new Map(), cfg: { llm: false },
     agent: false, source: '', ranker: '', llm: false, query: '', took: 0, done: false,
-    hit: [], hover: -1, sel: -1, report: null, raf: 0
+    hit: [], hover: -1, sel: -1, report: null, raf: 0, cmp: new Set(),
+    last: null, mem: loadMem()
   };
-
   try {
     var saved = JSON.parse(localStorage.getItem('rc.starred') || '[]');
     if (Array.isArray(saved)) S.star = new Set(saved.filter(function (x) { return typeof x === 'string'; }));
@@ -499,26 +211,63 @@
   function saveStars() {
     try { localStorage.setItem('rc.starred', JSON.stringify(Array.from(S.star))); } catch (e) { /* ignore */ }
   }
-
-  // ---------- search lifecycle ----------
+  function loadMem() {
+    try {
+      var a = JSON.parse(localStorage.getItem('rc.memory.v1') || '[]');
+      return (Array.isArray(a) ? a : []).filter(function (x) {
+        return x && typeof x.q === 'string' && x.q.length >= 2 && Array.isArray(x.seen);
+      }).slice(0, 12).map(function (x) {
+        return { q: x.q.slice(0, 200), n: x.n, cats: String(x.cats || '').slice(0, 80), since: x.since,
+          seen: x.seen.filter(function (s) { return typeof s === 'string'; })
+            .map(function (s) { return s.slice(0, 40); }).slice(-400) };
+      });
+    } catch (e) { return []; }
+  }
+  function remember() {
+    if (!S.last) return;
+    var ids = S.papers.map(function (p) { return p.id; }), hit = null;
+    S.mem.forEach(function (x) {
+      if (x.q === S.last.q && x.cats === S.last.cats && x.since === S.last.since) hit = x;
+    });
+    var fresh = 0;
+    if (hit) {
+      var seen = new Set(hit.seen);
+      fresh = ids.filter(function (id) { return !seen.has(id); }).length;
+      hit.seen = Array.from(new Set(hit.seen.concat(ids))).slice(-400);
+      hit.n = S.last.n;
+    } else {
+      S.mem.unshift({ q: S.last.q, n: S.last.n, cats: S.last.cats, since: S.last.since, seen: ids.slice(-400) });
+      S.mem = S.mem.slice(0, 12);
+    }
+    try { localStorage.setItem('rc.memory.v1', JSON.stringify(S.mem)); } catch (e) { /* ignore */ }
+    var b = $('#stNew');
+    b.hidden = !fresh;
+    b.textContent = fresh ? fresh + ' new' : '';
+    b.title = fresh ? 'New papers since your last run of this search.' : '';
+  }
   function closeStream() {
     if (S.es) { try { S.es.close(); } catch (e) { /* ignore */ } S.es = null; }
   }
-
   function resetView() {
     closeStream();
     S.papers = []; S.byId = new Map(); S.clusters = []; S.hidden.clear();
     S.summary.clear(); S.trace.clear(); S.hit = []; S.hover = -1;
     S.agent = false; S.done = false; S.took = 0; S.report = null; S.sel = -1;
+    S.cmp.clear();
     $('#progress').hidden = true;
     $('#results').replaceChildren();
     $('#legend').replaceChildren();
+    $('#compare').hidden = true;
+    $('#compare').replaceChildren();
+    $('#benchmarks').hidden = true;
+    $('#benchTable').replaceChildren();
     $('#traceList').replaceChildren();
     $('#trace').hidden = true;
     $('#trace').open = true;
     $('#report').hidden = true;
     $('#report').replaceChildren();
     $('#statusbar').hidden = true;
+    $('#stNew').hidden = true;
     $('#demoBanner').hidden = true;
     $('#warn').hidden = true;
     $('#alert').hidden = true;
@@ -532,7 +281,6 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
   }
-
   function showAlert(msg) {
     $('#alertMsg').textContent = msg;
     $('#alert').hidden = false;
@@ -546,7 +294,6 @@
     p.textContent = msg;
     p.hidden = false;
   }
-
   function finish() {
     closeStream();
     S.done = true;
@@ -555,7 +302,6 @@
     if (S.trace.size) $('#trace').open = false;
     if (S.took) $('#stTime').textContent = fmtSeconds(S.took);
   }
-
   function startSearch(q, n, cats, since) {
     q = t(q).replace(/\s+/g, ' ').trim();
     n = String(n || '15');
@@ -569,15 +315,13 @@
     var params = new URLSearchParams({ q: q, n: n });
     if (cats) params.set('cats', cats);
     if (since !== '0') params.set('since', since);
+    S.last = { q: q, n: n, cats: cats, since: since };
     try { history.replaceState(null, '', '?' + params.toString()); } catch (e) { /* file:// */ }
-
     resetView();
     S.query = q;
     var url = '/api/search?' + params.toString() + '&mode=auto';
-
     var es = new EventSource(url);
     S.es = es;
-
     es.addEventListener('papers', function (ev) { onPapers(JSON.parse(ev.data)); });
     es.addEventListener('summaries', function (ev) { onSummaries(JSON.parse(ev.data)); });
     es.addEventListener('synthesis', function (ev) { onReport(JSON.parse(ev.data)); });
@@ -606,8 +350,6 @@
       showAlert('Lost the connection to the server. Is it still running? Try again.');
     };
   }
-
-  // ---------- event handlers ----------
   function onPapers(d) {
     S.papers = Array.isArray(d.papers) ? d.papers : [];
     S.byId = new Map(S.papers.map(function (p) { return [p.id, p]; }));
@@ -618,33 +360,35 @@
     S.agent = !!d.agent;
     S.took = d.took_ms || S.took;
     S.hidden.clear();
-
+    S.cmp.clear();
     $('#skeleton').hidden = true;
     $('#progress').hidden = true;
     renderStatus();
     renderLegend();
     renderPapers();
+    renderBench();
     if (S.agent) $('#trace').hidden = $('#traceList').children.length === 0;
     $('#demoBanner').hidden = S.source !== 'demo';
     $('#empty').hidden = S.papers.length > 0;
     $('#library').hidden = S.papers.length === 0;
     $('#llmHint').hidden = !(S.papers.length > 0 && !S.llm && !S.agent);
     updateLibrary();
+    remember();
     requestMapDraw();
   }
-
   function onSummaries(got) {
     if (!got || typeof got !== 'object') return;
     Object.keys(got).forEach(function (id) {
       S.summary.set(id, got[id]);
       updateCardSummary(id, got[id]);
     });
+    renderCompare();
+    renderBench();
     if (Object.keys(got).length) {
       $('#stSumm').textContent = 'ai-enhanced';
       $('#stSumm').classList.add('agent');
     }
   }
-
   function onReport(r) {
     if (!r || typeof r !== 'object') return;
     S.report = r;
@@ -653,7 +397,6 @@
     box.replaceChildren();
     box.append(el('h2', null, 'Research brief'));
     if (r.overview) box.append(el('p', 'overview', t(r.overview)));
-
     [['Consensus', 'consensus', 'No clear consensus stated.'],
      ['Tensions', 'tensions', 'No major disagreements detected.'],
      ['Gaps', 'gaps', 'No gaps stated.']].forEach(function (spec) {
@@ -671,7 +414,6 @@
       }
       box.append(sec);
     });
-
     if (Array.isArray(r.reading_order) && r.reading_order.length) {
       var sec = el('div', 'brief-sec');
       sec.append(el('h3', null, 'Reading order'));
@@ -690,10 +432,11 @@
     }
     box.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
   }
-
   var ICONS = {
     search_arxiv: '🔍', read_abstracts: '📄', rank_and_map: '🗺️',
-    summarize_papers: '✍️', submit_report: '📝', think: '💭'
+    summarize_papers: '✍️', submit_report: '📝', think: '💭',
+    read_full_text: '📖', get_citations: '🔗', get_references: '📚',
+    compare_papers: '⚖️', find_benchmarks: '📊'
   };
   function stepLabel(d) {
     var a = d.args || {};
@@ -702,12 +445,16 @@
       case 'read_abstracts': return 'Reading abstracts';
       case 'rank_and_map': return 'Ranking papers and building the map';
       case 'summarize_papers': return 'Summarising the top papers';
+      case 'read_full_text': return 'Reading full text (introduction and results)';
+      case 'get_citations': return 'Following citations one hop out';
+      case 'get_references': return 'Following references one hop out';
+      case 'compare_papers': return 'Comparing the shortlisted papers';
+      case 'find_benchmarks': return 'Extracting benchmarks';
       case 'submit_report': return 'Writing the research brief';
       case 'think': return d.note || 'Thinking…';
       default: return 'Running ' + (d.tool || 'tool');
     }
   }
-
   function onStep(d) {
     if (!d || !d.id) return;
     S.agent = true;
@@ -715,7 +462,6 @@
     trace.hidden = false;
     $('#modeBadge').textContent = 'Agent';
     var list = $('#traceList');
-
     if (d.tool === 'think') {
       if (S.trace.has(d.id)) return;
       var tr = el('li', 'step think');
@@ -724,7 +470,6 @@
       S.trace.set(d.id, tr);
       return;
     }
-
     var row = S.trace.get(d.id);
     if (!row) {
       row = el('li', 'step running');
@@ -746,8 +491,6 @@
     else if (d.status === 'error') { st.textContent = '⚠'; note.textContent = d.note || 'failed'; }
     else { st.textContent = '✓'; note.textContent = d.note || ''; }
   }
-
-  // ---------- status / legend / library ----------
   function renderStatus() {
     $('#statusbar').hidden = false;
     $('#stCount').textContent = S.papers.length + ' papers';
@@ -762,7 +505,6 @@
     $('#modeBadge').textContent = S.agent ? 'Agent' : 'Quick';
     $('#modeBadge').className = 'badge' + (S.agent ? ' agent' : '');
   }
-
   function renderLegend() {
     var box = $('#legend');
     box.replaceChildren();
@@ -782,7 +524,6 @@
       box.append(b);
     });
   }
-
   function applyFilter() {
     S.papers.forEach(function (p) {
       var card = document.getElementById(cardDomId(p.id));
@@ -799,14 +540,11 @@
       box.append(el('b', null, 'All themes hidden. '), document.createTextNode('Re-enable one in the legend.'));
     }
   }
-
   function updateLibrary() {
     $('#library').hidden = S.papers.length === 0;
     var n = S.star.size;
     $('#libCount').textContent = n ? n + ' starred' : 'none starred';
   }
-
-  // ---------- cards ----------
   function chipRow(items, cls) {
     var box = el('div', 'chips');
     items.forEach(function (v) {
@@ -815,7 +553,6 @@
     });
     return box;
   }
-
   function summaryBlock(p, s) {
     s = s || {};
     var box = el('div', 'summary');
@@ -850,7 +587,6 @@
     }
     return box;
   }
-
   function makeStar(id) {
     var on = S.star.has(id);
     var b = el('button', 'star');
@@ -863,7 +599,6 @@
     b.addEventListener('click', function () { toggleStar(id); });
     return b;
   }
-
   function toggleStar(id) {
     if (S.star.has(id)) S.star.delete(id); else S.star.add(id);
     saveStars();
@@ -876,7 +611,124 @@
     });
     updateLibrary();
   }
-
+  function summaryOf(p) { return S.summary.get(p.id) || p.summary || {}; }
+  function makeCompare(id) {
+    var on = S.cmp.has(id);
+    var b = button('star', on ? '✓' : '＋', function () { toggleCompare(id); },
+      on ? 'Remove from comparison' : 'Add to comparison (2–3 papers)');
+    b.dataset.cmp = id;
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Remove from comparison' : 'Add to comparison');
+    return b;
+  }
+  function syncCompare() {
+    $$('[data-cmp]').forEach(function (b) {
+      var on = S.cmp.has(b.dataset.cmp);
+      b.textContent = on ? '✓' : '＋';
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? 'Remove from comparison' : 'Add to comparison');
+    });
+  }
+  function toggleCompare(id) {
+    if (S.cmp.has(id)) S.cmp.delete(id);
+    else if (S.cmp.size >= 3) { showWarning('Compare up to 3 papers at a time.'); return; }
+    else S.cmp.add(id);
+    syncCompare(); renderCompare();
+  }
+  function renderCompare() {
+    var box = $('#compare');
+    var papers = Array.from(S.cmp).map(function (id) { return S.byId.get(id); }).filter(Boolean);
+    if (papers.length < 2) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    box.replaceChildren();
+    var head = el('div', 'map-head');
+    head.append(el('h2', null, 'Compare'));
+    head.append(button('btn small', 'Clear', function () {
+      S.cmp.clear(); syncCompare(); renderCompare();
+    }));
+    box.append(head);
+    var wrap = el('div', 'cmp-wrap');
+    var table = el('table');
+    var thead = el('thead'), hr = el('tr');
+    hr.append(el('th'));
+    papers.forEach(function (p) {
+      var th = el('th');
+      var a = el('a', 'small', p.title || 'Untitled');
+      a.href = '#' + cardDomId(p.id);
+      a.title = 'Jump to this paper';
+      a.addEventListener('click', function (ev) { ev.preventDefault(); focusCard(p.id); });
+      th.append(a); hr.append(th);
+    });
+    thead.append(hr); table.append(thead);
+    var tbody = el('tbody');
+    [['Problem', 'problem'], ['Method', 'method'], ['Key results', 'results'], ['Why it matters', 'why']]
+      .forEach(function (f) {
+        var tr = el('tr'), th = el('th');
+        th.scope = 'row'; th.textContent = f[0]; tr.append(th);
+        papers.forEach(function (p) {
+          var s = summaryOf(p), td = el('td');
+          if (s[f[1]]) fillMarks(td, s[f[1]]); else td.append(el('span', 'muted', '—'));
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+    var tr = el('tr'), th = el('th');
+    th.scope = 'row'; th.textContent = 'Benchmarks'; tr.append(th);
+    papers.forEach(function (p) {
+      var td = el('td'), bs = summaryOf(p).benchmarks || [];
+      if (!bs.length) td.append(el('span', 'muted', '—'));
+      else {
+        var chips = el('div', 'chips');
+        bs.forEach(function (b) { chips.append(el('span', 'bench', b)); });
+        td.append(chips);
+      }
+      tr.append(td);
+    });
+    tbody.append(tr);
+    var shared = papers.map(function (p) { return new Set(summaryOf(p).benchmarks || []); })
+      .reduce(function (a, b) { return new Set(Array.from(a).filter(function (x) { return b.has(x); })); });
+    var trs = el('tr'), ths = el('th'), tds = el('td');
+    ths.scope = 'row'; ths.textContent = 'Shared'; trs.append(ths);
+    tds.colSpan = papers.length;
+    if (shared.size) {
+      var sc = el('div', 'chips');
+      Array.from(shared).forEach(function (x) { sc.append(el('span', 'bench', x)); });
+      tds.append(sc);
+    } else tds.append(el('span', 'muted', 'No shared benchmark.'));
+    trs.append(tds); tbody.append(trs);
+    table.append(tbody); wrap.append(table); box.append(wrap);
+  }
+  function renderBench() {
+    var box = $('#benchmarks'), wrap = $('#benchTable');
+    var map = new Map();
+    S.papers.forEach(function (p, i) {
+      (summaryOf(p).benchmarks || []).forEach(function (b) {
+        if (!map.has(b)) map.set(b, []);
+        map.get(b).push({ id: p.id, n: i + 1 });
+      });
+    });
+    if (!map.size) { box.hidden = true; wrap.replaceChildren(); return; }
+    box.hidden = false;
+    $('#benchCount').textContent = map.size + ' benchmarks · ' + S.papers.length + ' papers';
+    wrap.replaceChildren();
+    var table = el('table'), thead = el('thead'), hr = el('tr');
+    hr.append(el('th', null, 'Benchmark'), el('th', 'num', 'Papers'));
+    thead.append(hr); table.append(thead);
+    var tbody = el('tbody');
+    Array.from(map.entries())
+      .sort(function (a, b) { return b[1].length - a[1].length || a[0].localeCompare(b[0]); })
+      .slice(0, 20)
+      .forEach(function (entry) {
+        var tr = el('tr'), td = el('td', 'num');
+        tr.append(el('td', null, entry[0]));
+        entry[1].forEach(function (r, i) {
+          if (i) td.append(document.createTextNode(', '));
+          td.append(button('rank-link', String(r.n), function () { focusCard(r.id); }, 'Jump to paper ' + r.n));
+        });
+        tr.append(td); tbody.append(tr);
+      });
+    table.append(tbody); wrap.append(table);
+  }
   function copyBtn(p) {
     var b = el('button', 'btn small', 'Copy BibTeX');
     b.type = 'button';
@@ -889,34 +741,32 @@
     });
     return b;
   }
-
   function makeCard(p, rank) {
     var li = el('li', 'card');
     li.id = cardDomId(p.id);
     li.dataset.id = p.id;
     li.dataset.cluster = String(p.cluster);
     if (S.hidden.has(p.cluster)) li.hidden = true;
-
     var head = el('div', 'card-head');
     head.append(el('span', 'rank', String(rank)));
     var main = el('div', 'card-main');
     var title = el('a', 'title', p.title || 'Untitled');
-    title.href = p.url || '#';
-    title.target = '_blank';
-    title.rel = 'noopener noreferrer';
+    var url = safeUrl(p.url);
+    title.href = url || '#';
+    if (url) { title.target = '_blank'; title.rel = 'noopener noreferrer'; }
+    else title.addEventListener('click', function (ev) { ev.preventDefault(); });
     main.append(title);
-
     var meta = el('div', 'meta');
     meta.append(el('span', null, authors(p)));
     meta.append(el('span', 'sep', '·'), el('span', null, t(p.published) || 'n.d.'));
+    if (p.citations > 0) meta.append(el('span', 'cat', p.citations + ' citations'));
+    if (p.trending) meta.append(el('span', 'cat', 'trending'));
     (p.categories || []).slice(0, 4).forEach(function (c) { meta.append(el('span', 'cat', c)); });
     main.append(meta);
-
     var actions = el('div', 'card-actions');
-    actions.append(makeStar(p.id));
+    actions.append(makeStar(p.id), makeCompare(p.id));
     head.append(main, actions);
     li.append(head);
-
     var score = typeof p.score === 'number' ? p.score : 0;
     var row = el('div', 'score-row');
     var bar = el('div', 'score-bar');
@@ -930,28 +780,25 @@
       row.append(weak);
     }
     li.append(row);
-
     li.append(summaryBlock(p, S.summary.get(p.id) || p.summary));
-
     var links = el('div', 'links');
     [['arXiv', p.url], ['PDF', p.pdf]].forEach(function (l) {
-      if (!l[1]) return;
+      var href = safeUrl(l[1]);
+      if (!href) return;
       var a = el('a', 'btn small', l[0]);
-      a.href = l[1]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
       links.append(a);
     });
     links.append(copyBtn(p));
     li.append(links);
     return li;
   }
-
   function renderPapers() {
     var list = $('#results');
     list.replaceChildren();
     S.papers.forEach(function (p, i) { list.append(makeCard(p, i + 1)); });
     requestMapDraw();
   }
-
   function updateCardSummary(id, s) {
     var card = document.getElementById(cardDomId(id));
     if (!card) return;
@@ -967,7 +814,6 @@
     old.replaceWith(fresh);
     if (s && s.mode === 'llm') card.classList.add('ai');
   }
-
   function focusCard(id) {
     var card = document.getElementById(cardDomId(id));
     if (!card) return;
@@ -978,13 +824,10 @@
     card.classList.add('flash');
     setTimeout(function () { card.classList.remove('flash'); }, 1500);
   }
-
-  // ---------- reading map ----------
   function requestMapDraw() {
     if (S.raf) cancelAnimationFrame(S.raf);
     S.raf = requestAnimationFrame(function () { S.raf = 0; drawMap(); });
   }
-
   function drawMap() {
     var canvas = $('#map');
     if (!canvas) return;
@@ -999,7 +842,6 @@
     S.hit = [];
     S.hover = -1;
     if (!S.papers.length) return;
-
     var css = getComputedStyle(document.documentElement);
     var muted = css.getPropertyValue('--muted').trim() || '#666';
     var bg = css.getPropertyValue('--panel-2').trim() || '#eee';
@@ -1009,7 +851,6 @@
     var ph = Math.max(10, h - padY * 2);
     var px = function (x) { return padX + x * pw; };
     var py = function (y) { return padY + (1 - y) * ph; };
-
     var centroids = new Map();
     S.papers.forEach(function (p) {
       if (!centroids.has(p.cluster)) centroids.set(p.cluster, { x: 0, y: 0, n: 0 });
@@ -1017,8 +858,6 @@
       c.x += p.x || 0.5; c.y += p.y || 0.5; c.n += 1;
     });
     centroids.forEach(function (c) { c.x /= c.n; c.y /= c.n; });
-
-    // faint edges from each paper to its theme centroid
     S.papers.forEach(function (p) {
       var c = centroids.get(p.cluster);
       var dim = S.hidden.has(p.cluster);
@@ -1029,8 +868,6 @@
       ctx.lineTo(px(c.x), py(c.y));
       ctx.stroke();
     });
-
-    // nodes
     S.papers.forEach(function (p, i) {
       var x = px(p.x || 0.5), y = py(p.y || 0.5);
       var r = 5 + Math.max(0, Math.min(1, p.score || 0)) * 7;
@@ -1056,8 +893,6 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-
-    // theme labels on top of the nodes: pick the candidate spot around the centroid that clears the most nodes
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 10.5px ' + (css.getPropertyValue('--font').trim() || 'system-ui, sans-serif');
@@ -1078,7 +913,6 @@
     S.clusters.forEach(function (cl) {
       var c = centroids.get(cl.id);
       if (!c) return;
-      // The map gets the first (most distinctive) phrase; the legend keeps the full label.
       var label = cl.label.split(' · ')[0];
       if (label.length > 24) label = label.slice(0, 23) + '…';
       var tw = ctx.measureText(label).width;
@@ -1104,7 +938,6 @@
       ctx.fillText(label, best[0], best[1]);
     });
   }
-
   function nearestNode(ev) {
     var canvas = $('#map');
     var rect = canvas.getBoundingClientRect();
@@ -1116,7 +949,6 @@
     });
     return best;
   }
-
   function showTip(ev, p) {
     var tip = $('#tooltip');
     tip.textContent = p.title + ' · ' + (p.categories || []).slice(0, 2).join(', ');
@@ -1129,8 +961,6 @@
     tip.style.top = Math.max(8, y) + 'px';
   }
   function hideTip() { var tip = $('#tooltip'); if (tip) tip.hidden = true; }
-
-  // ---------- exports ----------
   function chosen() {
     return S.star.size ? S.papers.filter(function (p) { return S.star.has(p.id); }) : S.papers.slice();
   }
@@ -1234,8 +1064,6 @@
     ta.remove();
     return ok;
   }
-
-  // ---------- wiring ----------
   $('#searchForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     startSearch($('#q').value, $('#n').value, $('#cats').value, $('#since').value);
@@ -1255,7 +1083,6 @@
     download('arxie-' + slug(S.query) + '.json', JSON.stringify(reportJson(), null, 2) + '\n',
       'application/json;charset=utf-8');
   });
-
   var canvas = $('#map');
   canvas.addEventListener('mousemove', function (ev) {
     var i = nearestNode(ev);
@@ -1290,13 +1117,11 @@
     requestMapDraw();
     $('#mapA11y').textContent = 'Selected paper ' + (i + 1) + ' of ' + n + ': ' + S.papers[i].title;
   });
-
   if (window.ResizeObserver) new ResizeObserver(requestMapDraw).observe(canvas);
   else window.addEventListener('resize', requestMapDraw);
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   var onTheme = function () { requestMapDraw(); };
   if (mq.addEventListener) mq.addEventListener('change', onTheme); else if (mq.addListener) mq.addListener(onTheme);
-
   document.addEventListener('keydown', function (ev) {
     var tag = (document.activeElement && document.activeElement.tagName) || '';
     if (ev.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(tag)) {
@@ -1306,13 +1131,10 @@
       if (document.activeElement === $('#q')) $('#q').blur();
     }
   });
-
   fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {
     S.cfg = c || { llm: false };
     if (S.papers.length && !c.llm && !S.agent) $('#llmHint').hidden = false;
   }).catch(function () { /* offline config is optional */ });
-
-  // deep link: ?q=&n=&cats=
   var qp = new URLSearchParams(location.search);
   var q0 = qp.get('q');
   if (q0) {
@@ -1325,7 +1147,6 @@
     if ($('#cats').value || since0 !== '0') $('#searchForm details').open = true;
     startSearch(q0, n0, $('#cats').value, $('#since').value);
   }
-})();
-</script>
+})();</script>
 </body>
 </html>
