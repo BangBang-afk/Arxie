@@ -26,35 +26,79 @@ quick mode. Add a tool-calling model and Arxie plans its own searches instead.
 - **Exports** — Markdown brief and BibTeX reading list; stars persist locally.
 - **CLI and MCP** — the same pipeline from a terminal or as an MCP server.
 
-## Quickstart
+## Run it
+
+**You need one thing: Python 3.10 or newer.** No `pip install`, no API key, no build step.
+
+### 1. Get the code
 
 ```bash
 git clone https://github.com/BangBang-afk/Arxie.git
 cd Arxie
-python server.py
 ```
 
-Open <http://127.0.0.1:8765>. No `pip install` is required.
+Not a git user? On GitHub use **Code → Download ZIP**, unzip it, and use `run.bat` (Windows) or
+`./run.sh` (macOS/Linux) from that folder. Nothing is installed.
 
-Offline demo with synthetic `[Demo]` papers (no network):
+### 2. Start it
 
-```bash
-RC_OFFLINE=1 python server.py
-```
-
-Windows PowerShell:
+**Windows:** double-click `run.bat`, or run:
 
 ```powershell
-$env:RC_OFFLINE="1"; python server.py
+python start.py
 ```
 
-## Agent mode
-
-Arxie works without a model. To let a model drive, point it at any OpenAI-compatible endpoint that
-supports tool calling:
+**macOS / Linux:**
 
 ```bash
-RC_LLM_URL=http://localhost:11434/v1 RC_LLM_MODEL=llama3.1 python server.py
+chmod +x run.sh   # only the first time
+./run.sh
+```
+
+Or use `python3 start.py` directly on any system.
+
+Arxie prints the address and opens it for you: **<http://127.0.0.1:8765>**. If that port is busy it
+picks the next free one and opens that instead.
+
+### 3. Type a topic and press Enter
+
+The first live search can take a few seconds. Arxie waits at least three seconds between arXiv
+requests, and no key or account is needed.
+
+### No network? Use the demo
+
+```bash
+python start.py --offline
+# Windows: run.bat --offline
+```
+
+This uses labelled synthetic `[Demo]` papers, so every screen works without a single network request.
+Stop the server with **Ctrl+C**; start it again with the same command.
+
+> **Python not installed?** Get it from <https://www.python.org/downloads/>. On Windows, tick
+> “Add Python to PATH” during setup. Then reopen the terminal.
+
+## Optional: let a model drive
+
+Quick mode already works with no key. For the full agent, copy `.env.example` to `.env` and set two
+lines:
+
+```bash
+RC_LLM_URL=http://localhost:11434/v1
+RC_LLM_MODEL=llama3.1
+```
+
+Then start Arxie exactly as before (`python start.py`). Any OpenAI-compatible endpoint with tool
+calling works — Ollama, LM Studio, vLLM, OpenRouter or OpenAI.
+
+One-off alternative without a `.env` file:
+
+```bash
+RC_LLM_URL=http://localhost:11434/v1 RC_LLM_MODEL=llama3.1 python start.py
+```
+
+```powershell
+$env:RC_LLM_URL="http://localhost:11434/v1"; $env:RC_LLM_MODEL="llama3.1"; python start.py
 ```
 
 The agent can search arXiv, read abstracts, rank and map the working set, summarise papers, read full
