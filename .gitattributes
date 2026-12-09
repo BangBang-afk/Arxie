@@ -1,0 +1,7 @@
+# The page-size gate measures bytes: CRLF checkouts would add about 1 KB and fail it on Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.sqlite binary
+run.bat text eol=crlf
+run.sh text eol=lf

@@ -207,8 +207,10 @@ python tools/smoke_live.py                # live arXiv politeness + cache
 ```
 
 `tools/eval_agent.py --live --url … --model …` runs a scripted topic against a real endpoint.
-`.github/workflows/ci.yml` runs the test suite, the benchmark gate and both eval scripts on Ubuntu and
-Windows for Python 3.10 and 3.13.
+`.github/workflows/ci.yml` runs the test suite and both eval scripts on Ubuntu and Windows for Python
+3.10 and 3.13, plus the benchmark gate on Linux (shared Windows runners are too noisy for a latency
+budget). Line endings are fixed to LF by `.gitattributes`, so the page-size gate measures the same
+bytes on every OS.
 
 ## Limitations
 

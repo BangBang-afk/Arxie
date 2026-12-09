@@ -21,6 +21,7 @@ jobs:
       - name: Unit tests (offline, no network, no model)
         run: python -m unittest discover -s tests -v
       - name: Performance gate
+        if: runner.os == 'Linux'  # shared Windows runners are too noisy for a latency budget
         run: python tools/bench.py
       - name: Cluster evaluation
         run: python tools/eval_clusters.py
