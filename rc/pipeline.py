@@ -1,8 +1,8 @@
 """search -> rank -> cluster -> summarise, as a generator of (event, payload) so the UI can render progressively.
 
-Events:  papers   ranked papers with instant heuristic summaries, clusters and map coordinates
+Events:  papers     ranked papers with instant heuristic summaries, clusters and map coordinates
          summaries {paper_id: summary} as each LLM batch returns (only when an LLM is configured)
-         synthesis {consensus, tensions, gaps}                      (only when an LLM is configured)
+         synthesis  {overview, consensus, tensions, gaps, reading_order}; extractive without a model
          warning   non-fatal problems (e.g. embeddings failed, fell back to lexical ranking)
          done      timing
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 import os
 
-from . import arxiv, cluster, embed, llm, rank, scholar, summarize, verify
+from . import arxiv, brief, cluster, embed, llm, rank, scholar, summarize, verify
 from .text import clip, tokens
 
 BATCH = 5
@@ -43,7 +43,15 @@ def run(q: str, n: int = 15, cats: str = "", offline: bool = False, since_months
     papers, clusters = payload["papers"], payload["clusters"]
 
     if llm.enabled():
-        yield from _llm_stage(top, papers, clusters)
+        sent_synthesis = False
+        for event in _llm_stage(top, papers, clusters):
+            if event[0] == "synthesis":
+                sent_synthesis = True
+            yield event
+        if not sent_synthesis:
+            yield "synthesis", brief.build(q, papers, clusters)
+    else:
+        yield "synthesis", brief.build(q, papers, clusters)
     yield "done", {"took_ms": _ms(t0)}
 
 

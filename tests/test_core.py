@@ -314,7 +314,8 @@ class PipelineLLMTest(Base):
         names = [e for e, _ in events]
         self.assertIn("warning", names)
         self.assertNotIn("summaries", names)
-        self.assertNotIn("synthesis", names)  # nothing merged -> no synthesis call
+        self.assertIn("synthesis", names)  # deterministic fallback still finishes the brief
+        self.assertEqual(dict(events)["synthesis"]["mode"], "extractive")
         papers = dict(events)["papers"]["papers"]
         self.assertTrue(all(p["summary"]["mode"] == "heuristic" for p in papers))
         self.assertTrue(all(p["summary"]["tldr"] for p in papers))
@@ -326,7 +327,8 @@ class PipelineLLMTest(Base):
         names = [e for e, _ in events]
         self.assertIn("summaries", names)
         self.assertIn("warning", names)
-        self.assertNotIn("synthesis", names)
+        self.assertIn("synthesis", names)
+        self.assertEqual(dict(events)["synthesis"]["mode"], "extractive")
         self.assertEqual(names[-1], "done")
 
     def test_synthesis_number_missing_from_abstracts_is_flagged(self):
@@ -374,6 +376,10 @@ class ServerE2ETest(Base):
         self.assertEqual(len(payload["papers"]), 10)
         self.assertTrue(payload["clusters"])
         self.assertFalse(payload["llm"])
+        synthesis = dict(events)["synthesis"]
+        self.assertEqual(synthesis["mode"], "extractive")
+        self.assertTrue(synthesis["overview"])
+        self.assertTrue(synthesis["reading_order"])
         self.assertIn("took_ms", dict(events)["done"])
 
     def test_validation_returns_400(self):

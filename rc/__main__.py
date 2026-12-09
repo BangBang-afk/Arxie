@@ -25,11 +25,13 @@ def render(q: str, events: list[tuple[str, dict]]) -> str:
     src = payload.get("source")
     took = done.get("took_ms", payload.get("took_ms", 0))
     mode = "AI" if payload.get("llm") else "instant"
+    brief_mode = (synth or {}).get("mode")
     lines = [f"# Research brief: {_md(q)}", ""]
     if synth and synth.get("overview"):
         lines += [_md(synth["overview"]), ""]
     lines.append(f"*{len(papers)} papers · source {src} · {took} ms · ranker "
-                 f"{payload.get('ranker')} · summaries {mode}*")
+                 f"{payload.get('ranker')} · summaries {mode}"
+                 + (f" · brief {brief_mode}" if brief_mode else "") + "*")
     if payload.get("clusters"):
         lines += ["", "## Themes", ""]
         lines += [f"- {_md(c['label'])} ({c['size']})" for c in payload["clusters"]]
@@ -60,6 +62,16 @@ def render(q: str, events: list[tuple[str, dict]]) -> str:
                 lines += [f"- {_md(x)}" for x in synth[key]]
         if synth.get("unverified_numbers"):
             lines += ["", "> ⚠ Not in the abstracts: " + ", ".join(_md(x) for x in synth["unverified_numbers"])]
+        order = synth.get("reading_order") or []
+        by_id = {p.get("id"): p for p in papers}
+        ordered = [by_id[i] for i in order if i in by_id]
+        if ordered:
+            lines += ["", "## Reading order", ""]
+            lines += [f"{i}. {_md(p.get('title', 'Untitled'))}"
+                      for i, p in enumerate(ordered, 1)]
+        if synth.get("next_queries"):
+            lines += ["", "## Try next", ""]
+            lines += [f"- {_md(x)}" for x in synth["next_queries"]]
     return "\n".join(lines) + "\n"
 
 

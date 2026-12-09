@@ -17,6 +17,8 @@ quick mode. Add a tool-calling model and Arxie plans its own searches instead.
 - **Reading map** — papers clustered by theme, labelled from their titles, filterable from the legend.
 - **Structured summaries** — TL;DR, problem, method, results, why it matters, benchmarks and numbers,
   computed instantly from abstracts; optionally upgraded by an LLM.
+- **Extractive brief** — consensus, tensions, gaps and a suggested reading order derived by rules from
+  the ranked set, so even quick mode ends with a cross-paper brief. No model, no key, no network.
 - **Compare and benchmarks** — pick 2–3 papers for a side-by-side Problem/Method/Results table, or
   browse a benchmark × paper index built from the same summaries.
 - **Search memory** — remembers which papers you have seen for each query and shows how many are new
@@ -160,7 +162,7 @@ streams Server-Sent Events:
 |---|---|
 | `papers` | ranked papers, clusters, map coordinates, instant summaries |
 | `summaries` | `{paper_id: summary}` batches as an LLM finishes |
-| `synthesis` | `{consensus, tensions, gaps}` |
+| `synthesis` | `{overview, consensus, tensions, gaps, reading_order, mode}`; `mode:"extractive"` in quick mode |
 | `step` | agent step (agent mode only) |
 | `progress` | search progress before results exist (agent mode) |
 | `warning` | non-fatal degradation |
@@ -193,8 +195,11 @@ python tools/smoke_live.py                # live arXiv politeness + cache
 
 ## Limitations
 
-- **Abstracts by default.** Instant summaries only see the abstract. Agent mode can read full text
-  (introduction and results) for a few papers; quick mode stays abstract-only.
+- **Abstracts by default.** Instant summaries and the extractive brief only see the abstract. Agent mode
+  can read full text (introduction and results) for a few papers; quick mode stays abstract-only.
+- **The extractive brief is honest, not clever.** It reports what the ranked set contains (shared
+  benchmarks, theme splits, recency, missing abstracts) and says so; it does not claim to reason about
+  the science. Add a model when you want prose synthesis.
 - **One-hop citation graph.** Citations and references are fetched once per paper from Semantic
   Scholar; there is no multi-hop traversal.
 - **Citation counts are opt-in.** `RC_S2_ENRICH=1` adds one batched request per live search. If

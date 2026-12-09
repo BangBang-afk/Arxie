@@ -173,6 +173,10 @@ class CliTest(Base):
         self.assertIn("10 papers", out)
         self.assertIn("## Papers", out)
         self.assertIn("## Themes", out)
+        self.assertIn("brief extractive", out)
+        self.assertIn("## Consensus", out)
+        self.assertIn("## Reading order", out)
+        self.assertIn("## Try next", out)
 
     def test_too_short_topic_is_a_usage_error(self):
         with self.assertRaises(SystemExit):
@@ -189,6 +193,9 @@ class CliTest(Base):
         self.assertEqual(len(out["papers"]), 5)
         self.assertIn("clusters", out)
         self.assertEqual(out["warnings"], [])
+        self.assertEqual(out["synthesis"]["mode"], "extractive")
+        self.assertTrue(out["synthesis"]["reading_order"])
+        self.assertTrue(out["synthesis"]["next_queries"])
 
     def test_agent_mode_without_a_model_is_a_clear_error(self):
         err = io.StringIO()

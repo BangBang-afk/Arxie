@@ -92,7 +92,6 @@ autocomplete="off" minlength="2" maxlength="200" autofocus>
 </div>
 
 <p id="progress" class="hint-line" aria-live="polite" hidden></p>
-<p id="llmHint" class="hint-line" hidden>Set <code>RC_LLM_URL</code> to get consensus &amp; tensions.</p>
 <p id="empty" class="empty" hidden><b>No papers.</b> Try a different topic or clear the category filter.</p>
 
 <ol id="results" class="cards" aria-label="Ranked papers"></ol>
@@ -134,8 +133,8 @@ autocomplete="off" minlength="2" maxlength="200" autofocus>
 </main>
 
 <footer>
-Summaries use <strong>abstracts only</strong> — full text is the obvious next step. Instant summaries are extracted by
-heuristics; AI summaries stream in when a model is configured. Demo papers are synthetic. arXiv etiquette:
+Summaries and the brief are extracted from <strong>abstracts with rules</strong>; a model can upgrade
+them but is never required. Demo papers are synthetic. arXiv etiquette:
 one request every 3&nbsp;s, 24&nbsp;h cache.
 </footer>
 
@@ -271,7 +270,6 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     $('#demoBanner').hidden = true;
     $('#warn').hidden = true;
     $('#alert').hidden = true;
-    $('#llmHint').hidden = true;
     $('#library').hidden = true;
     $('#empty').hidden = true;
     $('#skeleton').hidden = false;
@@ -371,7 +369,6 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     $('#demoBanner').hidden = S.source !== 'demo';
     $('#empty').hidden = S.papers.length > 0;
     $('#library').hidden = S.papers.length === 0;
-    $('#llmHint').hidden = !(S.papers.length > 0 && !S.llm && !S.agent);
     updateLibrary();
     remember();
     requestMapDraw();
@@ -395,7 +392,7 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     var box = $('#report');
     box.hidden = false;
     box.replaceChildren();
-    box.append(el('h2', null, 'Research brief'));
+    box.append(el('h2', null, r.mode === 'extractive' ? 'Research brief · extractive' : 'Research brief'));
     if (r.overview) box.append(el('p', 'overview', t(r.overview)));
     [['Consensus', 'consensus', 'No clear consensus stated.'],
      ['Tensions', 'tensions', 'No major disagreements detected.'],
@@ -418,16 +415,33 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
       var sec = el('div', 'brief-sec');
       sec.append(el('h3', null, 'Reading order'));
       var ol = el('ol', 'order');
-      r.reading_order.forEach(function (id, i) {
+      r.reading_order.forEach(function (id) {
         var p = S.byId.get(id);
         if (!p) return;
         var li = el('li');
-        var a = el('a', null, (i + 1) + '. ' + p.title);
+        var a = el('a', null, p.title);
         a.href = '#' + cardDomId(id);
         a.addEventListener('click', function (ev) { ev.preventDefault(); focusCard(id); });
         li.append(a); ol.append(li);
       });
       sec.append(ol);
+      box.append(sec);
+    }
+    if (Array.isArray(r.next_queries) && r.next_queries.length) {
+      var sec = el('div', 'brief-sec');
+      sec.append(el('h3', null, 'Try next'));
+      var row = el('div', 'chips');
+      r.next_queries.forEach(function (q) {
+        var b = el('button', 'chip', q);
+        b.type = 'button';
+        b.onclick = function () {
+          $('#q').value = q;
+          startSearch(q, $('#n').value, $('#cats').value, $('#since').value);
+          window.scrollTo(0, 0);
+        };
+        row.append(b);
+      });
+      sec.append(row);
       box.append(sec);
     }
     box.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
@@ -1016,6 +1030,11 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
       if (S.report.unverified_numbers && S.report.unverified_numbers.length) {
         out.push('> ⚠ Not in the abstracts: ' + S.report.unverified_numbers.join(', '), '');
       }
+      if (S.report.next_queries && S.report.next_queries.length) {
+        out.push('### Try next', '');
+        S.report.next_queries.forEach(function (x) { out.push('- ' + x); });
+        out.push('');
+      }
     }
     return out.join('\n');
   }
@@ -1131,10 +1150,6 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
       if (document.activeElement === $('#q')) $('#q').blur();
     }
   });
-  fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {
-    S.cfg = c || { llm: false };
-    if (S.papers.length && !c.llm && !S.agent) $('#llmHint').hidden = false;
-  }).catch(function () { /* offline config is optional */ });
   var qp = new URLSearchParams(location.search);
   var q0 = qp.get('q');
   if (q0) {
