@@ -912,45 +912,60 @@ one request every 3&nbsp;s, 24&nbsp;h cache.
     ctx.textBaseline = 'middle';
     ctx.font = '600 10.5px ' + (css.getPropertyValue('--font').trim() || 'system-ui, sans-serif');
     var placed = [];
+    var maxChars = Math.min(28, Math.max(9, Math.floor(w / 18)));
     function nodeClash(bx, by, bw) {
-      var pad = 3;
+      var pad = 4;
       return S.hit.reduce(function (acc, n) {
         var nx = Math.max(bx - bw / 2 - pad, Math.min(n.x, bx + bw / 2 + pad));
         var ny = Math.max(by - 9 - pad, Math.min(n.y, by + 9 + pad));
-        return acc + (Math.hypot(n.x - nx, n.y - ny) < n.r ? 1 : 0);
+        return acc + (Math.hypot(n.x - nx, n.y - ny) < n.r + 2 ? 1 : 0);
       }, 0);
     }
     function labelClash(bx, by, bw) {
       return placed.some(function (b) {
-        return Math.abs(b.x - bx) < (b.w + bw) / 2 + 4 && Math.abs(b.y - by) < 17;
+        return Math.abs(b.x - bx) < (b.w + bw) / 2 + 6 && Math.abs(b.y - by) < 18;
       });
+    }
+    // Try positions around the centroid; 1000 means "overlaps another label". If every spot is
+    // taken, drop the label: the legend under the map still names the theme. Never draw two
+    // labels on top of each other.
+    function placeLabel(cx, cy, text) {
+      var tw = ctx.measureText(text).width;
+      var cand = [
+        [0, 20], [0, -20], [0, 34], [0, -34],
+        [tw / 2 + 30, 0], [-tw / 2 - 30, 0],
+        [tw / 2 + 22, 18], [-tw / 2 - 22, 18], [tw / 2 + 22, -18], [-tw / 2 - 22, -18],
+        [0, 48], [0, -48], [tw / 2 + 40, 34], [-tw / 2 - 40, 34],
+        [tw / 2 + 40, -34], [-tw / 2 - 40, -34]
+      ];
+      var best = null, bestScore = Infinity;
+      cand.forEach(function (o) {
+        var bx = Math.min(Math.max(cx + o[0], tw / 2 + 6), w - tw / 2 - 6);
+        var by = Math.min(Math.max(cy + o[1], 14), h - 14);
+        var sc = nodeClash(bx, by, tw) * 8 + (labelClash(bx, by, tw) ? 1000 : 0)
+          + Math.hypot(bx - cx, by - cy) / 20;
+        if (sc < bestScore) { bestScore = sc; best = [bx, by]; }
+      });
+      return best ? { x: best[0], y: best[1], w: tw, text: text, score: bestScore } : null;
     }
     S.clusters.forEach(function (cl) {
       var c = centroids.get(cl.id);
       if (!c) return;
       var label = cl.label.split(' · ')[0];
-      if (label.length > 24) label = label.slice(0, 23) + '…';
-      var tw = ctx.measureText(label).width;
+      if (label.length > maxChars) label = label.slice(0, maxChars - 1) + '…';
       var cx = px(c.x), cy = py(c.y);
-      var cand = [
-        [0, 20], [0, -20], [0, 34], [0, -34],
-        [tw / 2 + 30, 0], [-tw / 2 - 30, 0],
-        [tw / 2 + 22, 18], [-tw / 2 - 22, 18], [tw / 2 + 22, -18], [-tw / 2 - 22, -18],
-        [0, 48], [0, -48]
-      ];
-      var best = null, bestScore = Infinity;
-      cand.forEach(function (o) {
-        var bx = Math.min(Math.max(cx + o[0], tw / 2 + 5), w - tw / 2 - 5);
-        var by = Math.min(Math.max(cy + o[1], 13), h - 13);
-        var sc = nodeClash(bx, by, tw) * 10 + (labelClash(bx, by, tw) ? 5 : 0) + Math.abs(o[0]) / 20 + Math.abs(o[1]) / 20;
-        if (sc < bestScore) { bestScore = sc; best = [bx, by]; }
-      });
-      placed.push({ x: best[0], y: best[1], w: tw });
+      var spot = placeLabel(cx, cy, label);
+      if (!spot || spot.score >= 1000) {  // no clean room: try a two-word name first
+        var short = label.split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+        if (short && short !== label) spot = placeLabel(cx, cy, short);
+      }
+      if (!spot || spot.score >= 1000) return;
+      placed.push({ x: spot.x, y: spot.y, w: spot.w });
       ctx.fillStyle = bg + (S.hidden.has(cl.id) ? '99' : 'e6');
-      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(best[0] - tw / 2 - 5, best[1] - 8, tw + 10, 16, 6); ctx.fill(); }
-      else ctx.fillRect(best[0] - tw / 2 - 5, best[1] - 8, tw + 10, 16);
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(spot.x - spot.w / 2 - 5, spot.y - 8, spot.w + 10, 16, 6); ctx.fill(); }
+      else ctx.fillRect(spot.x - spot.w / 2 - 5, spot.y - 8, spot.w + 10, 16);
       ctx.fillStyle = S.hidden.has(cl.id) ? muted + '99' : muted;
-      ctx.fillText(label, best[0], best[1]);
+      ctx.fillText(spot.text, spot.x, spot.y);
     });
   }
   function nearestNode(ev) {

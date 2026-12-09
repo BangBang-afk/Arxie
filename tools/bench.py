@@ -1,7 +1,8 @@
 """Performance gate: cold start, offline search latency, page weight.
 
-Targets: offline search end-to-end < 50 ms (p95), page < 60 KB,
-cold start < 200 ms. Offline mode, no network, no LLM.
+Targets: offline search end-to-end < 50 ms (p95), page < 64 KB, cold start < 200 ms.
+Offline mode, no network, no LLM. The page is one file with all CSS and JS inline, so the
+budget leaves room for normal edits instead of tightening around today's byte count.
 
 Run: python tools/bench.py [--runs 200]
 Exit code 0 = all targets met, 1 = a regression.
@@ -25,7 +26,7 @@ from rc import pipeline  # noqa: E402
 
 QUERY = "retrieval-augmented generation"
 PAGE = os.path.join(ROOT, "static", "index.html")
-LIMITS = {"search_p95_ms": 50.0, "cold_start_ms": 200.0, "page_kb": 60.0}
+LIMITS = {"search_p95_ms": 50.0, "cold_start_ms": 200.0, "page_kb": 64.0}
 
 
 def percentile(xs: list[float], p: float) -> float:

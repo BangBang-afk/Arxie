@@ -8,12 +8,14 @@ version = "0.1.0"
 description = "Arxie: a local AI research agent with arXiv search, ranking, clustering, summaries and a reading map. Standard library only."
 readme = "README.md"
 requires-python = ">=3.10"
+license = {text = "MIT"}
 dependencies = []
 keywords = ["arxiv", "research", "rag", "llm", "agent", "local-first"]
 classifiers = [
   "Environment :: Web Environment",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
+  "License :: OSI Approved :: MIT License",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 

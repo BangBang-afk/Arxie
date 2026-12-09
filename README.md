@@ -229,3 +229,7 @@ bytes on every OS.
 - **Demo data is synthetic.** `RC_OFFLINE=1` uses hand-written `[Demo]` papers with ids `9999.*`.
 - **Local single-user app.** No auth or database; progress lives in memory and `localStorage`.
 - Real-model tuning is still manual. The agent's guarantees are tested offline against scripted models.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
