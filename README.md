@@ -6,7 +6,9 @@ reading map, summarises the abstracts, and writes a short cross-paper brief.
 Runs with **zero runtime dependencies** (Python 3.10+ standard library only) and needs **no API key** in
 quick mode. Add a tool-calling model and Arxie plans its own searches instead.
 
-![Arxie desktop](docs/screenshot-desktop.png)
+![Arxie showing the research brief and the reading map](docs/screenshot-desktop.png)
+
+[Dark mode](docs/screenshot-dark.png) · [Mobile](docs/screenshot-mobile.png)
 
 ## Features
 
