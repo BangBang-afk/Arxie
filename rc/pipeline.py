@@ -66,7 +66,7 @@ def analyze(
 ):
     """Rank + cluster + instant summaries for a set of candidate papers. Shared by the quick pipeline and the agent."""
     t0 = t0 or time.time()
-    scores, order = rank.rank(q, cand, emb, influence)
+    scores, order, reasons = rank.rank_detailed(q, cand, emb, influence)
 
     # Relevance floor: hide zero-score papers when there are enough matches. If we must dip into them
     # to fill n, keep them and flag them as weak matches so the UI can say so.
@@ -104,6 +104,7 @@ def analyze(
             "x": round(x, 4),
             "y": round(y, 4),
             "summary": summarize.heuristic(p),
+            "why": reasons[i],
         }
         if i in weak:
             item["weak"] = True

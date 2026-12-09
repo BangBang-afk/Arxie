@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from . import verify
+from . import cache, verify
 
 SUMMARY_SYSTEM = (
     "TASK=summaries. You are a careful research assistant. For each paper you get only the title and abstract. "
@@ -83,11 +83,43 @@ def _s(v, limit=400):
     return v.strip()[:limit] if isinstance(v, str) and v.strip() else None
 
 
+SUMMARY_VERSION = "sum-1"  # bump when SUMMARY_SYSTEM changes, so old text is not reused
+SYNTH_VERSION = "syn-1"  # same for SYNTH_SYSTEM
+LLM_TTL = 30 * 24 * 3600  # a month; the key carries the prompt version, model and abstract hash
+
+
+def _model() -> str:
+    return os.environ.get("RC_LLM_MODEL", "") or "model"
+
+
+def _fp(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:10]
+
+
+def _sum_key(pid: str, abstract: str) -> str:
+    return f"llm:{SUMMARY_VERSION}:{_model()}:{pid}:{_fp(abstract)}"
+
+
 def summarize_batch(batch: list[dict]) -> dict[str, dict]:
-    """batch: [{id,title,abstract}] -> {id: summary}. Unknown ids and malformed fields are dropped."""
-    data = chat_json(SUMMARY_SYSTEM, json.dumps({"papers": batch}))
+    """batch: [{id,title,abstract}] -> {id: summary}. Unknown ids and malformed fields are dropped.
+
+    A summary is cached by paper id, model, prompt version and abstract hash, so a repeat search costs
+    no tokens, and an edited abstract or a new prompt can never serve an old summary.
+    """
     ids = {p["id"] for p in batch}
-    out = {}
+    out: dict[str, dict] = {}
+    todo = []
+    for p in batch:
+        hit = cache.get(_sum_key(p["id"], p.get("abstract") or ""))
+        if isinstance(hit, dict) and hit.get("tldr"):
+            out[p["id"]] = hit
+        else:
+            todo.append(p)
+    if not todo:
+        return out
+    data = chat_json(SUMMARY_SYSTEM, json.dumps({"papers": todo}))
     for item in data.get("papers", []):
         pid = str(item.get("id", ""))
         if pid not in ids:
@@ -104,13 +136,20 @@ def summarize_batch(batch: list[dict]) -> dict[str, dict]:
                 s["unverified"] = bad[:6]
             s["mode"] = "llm"
             out[pid] = s
+            cache.put(_sum_key(pid, source), s, LLM_TTL)
     return out
 
 
 def synthesize(items: list[dict]) -> dict:
-    """items: [{n,title,tldr,theme}] -> {consensus,tensions,gaps}."""
+    """items: [{n,title,tldr,theme}] -> {consensus,tensions,gaps}. Cached for the same inputs + model."""
+    key = f"llm:{SYNTH_VERSION}:{_model()}:{_fp(json.dumps(items, sort_keys=True))}"
+    hit = cache.get(key, LLM_TTL)
+    if isinstance(hit, dict) and all(isinstance(hit.get(k), list) for k in ("consensus", "tensions", "gaps")):
+        return {"consensus": hit["consensus"], "tensions": hit["tensions"], "gaps": hit["gaps"]}
     data = chat_json(SYNTH_SYSTEM, json.dumps({"papers": items}))
-    return {
+    out = {
         k: [x.strip()[:300] for x in data.get(k, []) if isinstance(x, str) and x.strip()][:4]
         for k in ("consensus", "tensions", "gaps")
     }
+    cache.put(key, out, LLM_TTL)
+    return out

@@ -17,6 +17,8 @@ quick mode. Add a tool-calling model and Arxie plans its own searches instead.
 - **Hybrid ranking** — BM25 + TF-IDF + phrase match, optional embeddings, optional citation counts
   (`RC_S2_ENRICH=1`), and a relevance floor that drops off-topic results instead of padding the list.
 - **Reading map** — papers clustered by theme, labelled from their titles, filterable from the legend.
+- **Why it ranked** — every card lists the query words found in its title or abstract, plus the score
+  parts (word overlap, text similarity, phrase) behind its position.
 - **Structured summaries** — TL;DR, problem, method, results, why it matters, benchmarks and numbers,
   computed instantly from abstracts; optionally upgraded by an LLM.
 - **Extractive brief** — consensus, tensions, gaps and a suggested reading order derived by rules from
@@ -28,6 +30,8 @@ quick mode. Add a tool-calling model and Arxie plans its own searches instead.
 - **Optional agent** — a tool-calling model decides which searches to run and when it has enough to
   write the brief. Every failure falls back to quick mode.
 - **Exports** — Markdown brief, BibTeX reading list and the full result as JSON; stars persist locally.
+- **Model cache** — summaries and briefs are cached for 30 days, keyed by paper, model and prompt
+  version, so a repeat search costs no tokens.
 - **CLI and MCP** — the same pipeline from a terminal or as an MCP server.
 
 ## Run it

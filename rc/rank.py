@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 
 from .text import bigrams, tokens
@@ -64,13 +65,13 @@ def _unit(xs: list[float]) -> list[float]:
     return [x / m for x in xs] if m > 0 else [0.0 for _ in xs]
 
 
-def rank(
+def _signals(
     query: str,
     papers: list[dict],
     emb_scores: list[float] | None = None,
     influence: dict[str, float] | None = None,
-) -> tuple[list[float], list[int]]:
-    """Return (score in 0..1 per paper, indices best-first).
+) -> tuple[list[float], dict, list[str], list[list[str]]]:
+    """Score every paper once and return the parts, so callers can explain the result.
 
     `influence` is an optional per-id citation signal (0..n). It nudges the final score by at most
     6%, so relevance still leads and citation counts only break near-ties.
@@ -87,11 +88,64 @@ def rank(
         for p in papers
     ]
     score = [0.55 * a + 0.30 * b + 0.15 * c for a, b, c in zip(lex, cos, phrase)]
+    emb = None
     if emb_scores:
-        e = _unit([max(0.0, x) for x in emb_scores])
-        score = [0.4 * s + 0.6 * x for s, x in zip(score, e)]
+        emb = _unit([max(0.0, x) for x in emb_scores])
+        score = [0.4 * s + 0.6 * x for s, x in zip(score, emb)]
+    inf = None
     if influence:
         inf = _unit([max(0.0, influence.get(p["id"], 0.0)) for p in papers])
         score = [0.94 * s + 0.06 * x for s, x in zip(score, inf)]
+    return score, {"lex": lex, "cos": cos, "phrase": phrase, "emb": emb, "inf": inf}, q, docs
+
+
+def rank(
+    query: str,
+    papers: list[dict],
+    emb_scores: list[float] | None = None,
+    influence: dict[str, float] | None = None,
+) -> tuple[list[float], list[int]]:
+    """Return (score in 0..1 per paper, indices best-first).
+
+    `influence` is an optional per-id citation signal (0..n). It nudges the final score by at most
+    6%, so relevance still leads and citation counts only break near-ties.
+    """
+    score, _, _, _ = _signals(query, papers, emb_scores, influence)
     order = sorted(range(len(papers)), key=lambda i: -score[i])  # stable: ties keep arXiv's order
     return score, order
+
+
+def rank_detailed(
+    query: str,
+    papers: list[dict],
+    emb_scores: list[float] | None = None,
+    influence: dict[str, float] | None = None,
+) -> tuple[list[float], list[int], list[dict]]:
+    """Same ranking as rank(), plus a reason per paper: matched query words and the score parts.
+
+    `terms` keeps the words as the user typed them (not the stems), because they are shown in the UI.
+    """
+    score, parts, _, docs = _signals(query, papers, emb_scores, influence)
+    order = sorted(range(len(papers)), key=lambda i: -score[i])
+    wanted: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for word in re.findall(r"[A-Za-z0-9]+", query):
+        stems = tokens(word)
+        if stems and stems[0] not in seen:
+            seen.add(stems[0])
+            wanted.append((word.lower(), stems[0]))
+    have = [set(d) for d in docs]
+    reasons = []
+    for i in range(len(papers)):
+        reason = {
+            "terms": [w for w, s in wanted if s in have[i]][:6],
+            "lex": round(parts["lex"][i], 2),
+            "cos": round(parts["cos"][i], 2),
+            "phrase": round(parts["phrase"][i], 2),
+        }
+        if parts["emb"] is not None:
+            reason["emb"] = round(parts["emb"][i], 2)
+        if parts["inf"] is not None:
+            reason["cite"] = round(parts["inf"][i], 2)
+        reasons.append(reason)
+    return score, order, reasons

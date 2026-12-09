@@ -163,6 +163,82 @@ class RankTest(Base):
         self.assertGreater(by_id["9999.00003"], 0)
 
 
+class RankWhyTest(Base):
+    def test_reasons_name_the_matched_query_words(self):
+        papers = fixture_papers()
+        _, order, reasons = rank.rank_detailed(QUERY, papers)
+        self.assertEqual(len(reasons), len(papers))
+        top = reasons[order[0]]
+        self.assertIn("retrieval", top["terms"])
+        self.assertIn("augmented", top["terms"])
+        for r in reasons:
+            self.assertLessEqual(len(r["terms"]), 6)
+            self.assertTrue(0.0 <= r["lex"] <= 1.0)
+            self.assertTrue(0.0 <= r["cos"] <= 1.0)
+            self.assertTrue(0.0 <= r["phrase"] <= 1.0)
+        off = next(r for p, r in zip(papers, reasons) if p["id"] == "9999.00013")
+        self.assertEqual(off["terms"], [])
+
+    def test_detailed_ranking_matches_the_plain_ranking(self):
+        papers = fixture_papers()
+        plain, plain_order = rank.rank(QUERY, papers)
+        detailed, detailed_order, _ = rank.rank_detailed(QUERY, papers)
+        self.assertEqual(plain_order, detailed_order)
+        self.assertEqual([round(x, 6) for x in plain], [round(x, 6) for x in detailed])
+
+    def test_reasons_reach_the_payload(self):
+        payload, _ = pipeline.analyze(QUERY, fixture_papers(), 10, "demo")
+        self.assertTrue(all("why" in p for p in payload["papers"]))
+        self.assertIn("retrieval", payload["papers"][0]["why"]["terms"])
+
+
+class LLMCacheTest(Base):
+    def batch(self, abstract="It improves accuracy by 8.2%."):
+        return [{"id": "2401.00001", "title": "T", "abstract": abstract}]
+
+    def fake_summary(self):
+        return {"papers": [{"id": "2401.00001", "tldr": "ok", "method": "m"}]}
+
+    def test_summary_is_cached_per_paper(self):
+        with mock.patch.object(llm, "chat_json", return_value=self.fake_summary()) as call:
+            first = llm.summarize_batch(self.batch())
+            second = llm.summarize_batch(self.batch())
+        self.assertEqual(first, second)
+        self.assertEqual(call.call_count, 1)
+        self.assertEqual(second["2401.00001"]["mode"], "llm")
+
+    def test_changed_abstract_or_model_refetches(self):
+        with mock.patch.object(llm, "chat_json", return_value=self.fake_summary()) as call:
+            llm.summarize_batch(self.batch())
+            llm.summarize_batch(self.batch("Different text, 8.2%."))
+            os.environ["RC_LLM_MODEL"] = "another-model"
+            llm.summarize_batch(self.batch())
+        self.assertEqual(call.call_count, 3)
+
+    def test_brief_is_cached_for_the_same_items(self):
+        items = [{"n": 1, "title": "T", "tldr": "d", "theme": "x"}]
+        fake = {"consensus": ["a"], "tensions": [], "gaps": ["c"]}
+        with mock.patch.object(llm, "chat_json", return_value=fake) as call:
+            first = llm.synthesize(items)
+            second = llm.synthesize(list(items))
+        self.assertEqual(first, second)
+        self.assertEqual(call.call_count, 1)
+
+    def test_changed_items_refetch_the_brief(self):
+        items = [{"n": 1, "title": "T", "tldr": "d", "theme": "x"}]
+        fake = {"consensus": ["a"], "tensions": [], "gaps": []}
+        with mock.patch.object(llm, "chat_json", return_value=fake) as call:
+            llm.synthesize(items)
+            llm.synthesize([{**items[0], "tldr": "new text"}])
+        self.assertEqual(call.call_count, 2)
+
+    def test_empty_model_reply_is_not_cached(self):
+        with mock.patch.object(llm, "chat_json", return_value={"papers": []}) as call:
+            llm.summarize_batch(self.batch())
+            llm.summarize_batch(self.batch())
+        self.assertEqual(call.call_count, 2)
+
+
 class PipelineFloorTest(Base):
     def test_exact_fill_has_no_weak_matches(self):
         payload, _ = pipeline.analyze(QUERY, fixture_papers(), 10, "demo")
